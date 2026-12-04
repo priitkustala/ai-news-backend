@@ -387,6 +387,7 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   }),
   'AC-03e': (ctx) => ({ sources: [source('fixture-offsite', 'Fixture feed linking off the feed list', fixtureFeed(ctx, 'offsite.xml'))] }),
   'AC-04': (ctx) => ({ sources: [source('fixture-general', 'Fixture general news feed', fixtureFeed(ctx, 'general.xml'))] }),
+  '220-AC-2a': (ctx) => ({ sources: [source('github-blog', 'GitHub blog', fixtureFeed(ctx, 'general.xml'))] }),
   'AC-05': (ctx) => ({ sources: [source('fixture-categories', 'Fixture feed for the category rules', fixtureFeed(ctx, 'categories.xml'))] }),
   'AC-06': (ctx, set) => {
     // The 7-day window of OD-15 holds 10 representative items, 4 of them in Other; the base
