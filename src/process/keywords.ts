@@ -7,15 +7,15 @@
 // AI-specific by their admission rule (W10 K1), so a `reddit` source counts as AI-specific by
 // its type (src/process/relevance.ts).
 //
-// The sources of config/sources.json whose whole feed is AI-specific, exactly. The two others
-// are general: nvidia-blog (company news beyond AI) and techpolicy-press (technology policy
-// beyond AI); simon-willison is read from its AI tag feed (priitkustala/ai-news#108).
+// The sources of config/sources.json whose whole feed is AI-specific, exactly. The three others
+// are general: github-blog (the whole GitHub blog, priitkustala/ai-news#220), nvidia-blog
+// (company news beyond AI) and techpolicy-press (technology policy beyond AI); simon-willison
+// is read from its AI tag feed (priitkustala/ai-news#108).
 export const AI_SOURCE_IDS: readonly string[] = [
   'anthropic-news-mirror',
   'deepmind-blog',
   'eu-ai-act-newsletter',
   'federal-register-ai',
-  'github-blog-ai',
   'google-ai-blog',
   'google-research-blog',
   'huggingface-blog',

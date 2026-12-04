@@ -104,9 +104,9 @@
       "source_weight": 1
     },
     {
-      "id": "github-blog-ai",
-      "name": "GitHub blog AI and ML",
-      "feed_url": "https://github.blog/ai-and-ml/feed/",
+      "id": "github-blog",
+      "name": "GitHub blog",
+      "feed_url": "https://blog.github.com/feed/",
       "source_type": "feed",
       "default_categories": [
         "business"
