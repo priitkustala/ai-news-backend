@@ -52,12 +52,13 @@ const MEASURE = 'measure takes no argument or exactly --sample-dir <folder>.';
 const DRAW_SAMPLE = 'draw-sample takes exactly --sources <file> --out <folder>.';
 const APPLY_MIGRATIONS = 'apply-migrations takes no argument or --dry-run.';
 
-test('AC-2 the table holds the fifteen commands of today', () => {
+test('AC-2 the table holds the sixteen commands of today', () => {
   assert.deepEqual([...COMMANDS.keys()].sort(), [
     'apply-migrations',
     'check-migration',
     'digest',
     'draw-sample',
+    'file-source-bugs',
     'ingest',
     'keys',
     'measure',
