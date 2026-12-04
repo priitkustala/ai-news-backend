@@ -29,61 +29,77 @@ function fixture(name) {
   return file;
 }
 
+// A request's body, read whole and parsed when there is one.
+async function readBody(request) {
+  let text = '';
+  for await (const chunk of request) text += chunk;
+  return text === '' ? null : JSON.parse(text);
+}
+
+// Board 1 with its Status field, the answer of the board query.
+const BOARD_ANSWER = {
+  data: {
+    user: {
+      projectV2: {
+        id: 'PVT_fake1',
+        field: {
+          id: 'PVTSSF_fakeStatus',
+          name: 'Status',
+          options: [
+            { id: 'opt-todo', name: 'Todo' },
+            { id: 'opt-backlog', name: 'Backlog' },
+            { id: 'opt-done', name: 'Done' },
+          ],
+        },
+      },
+    },
+  },
+};
+
+// The graphql answer: a success for each mutation, board 1 for the query.
+function graphqlAnswer(query, count) {
+  if (query.includes('addProjectV2ItemById')) return { data: { addProjectV2ItemById: { item: { id: `PVTI_fake${count}` } } } };
+  if (query.includes('updateProjectV2ItemFieldValue')) return { data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: 'PVTI_updated' } } } };
+  return BOARD_ANSWER;
+}
+
+// The issue search: the configured issues, only the open ones when the query says is:open.
+function searchAnswer(issues, url) {
+  const open = url.searchParams.get('q').includes('is:open');
+  const items = issues.filter((issue) => !open || issue.state === 'open');
+  return [200, { total_count: items.length, incomplete_results: false, items }];
+}
+
+// A create: an id, a number and a node_id, or the configured createStatus.
+function createAnswer(state) {
+  if (state.createStatus !== 201) return [state.createStatus, { message: 'Server Error' }];
+  state.created += 1;
+  return [201, { id: 9000 + state.created, number: 300 + state.created, node_id: `I_fake${state.created}` }];
+}
+
+// The fake's answer to one request, by its method and path: [status, value].
+function route(state, call, url, body) {
+  if (call === 'GET /search/issues') return searchAnswer(state.issues, url);
+  if (call === `POST ${ISSUES}`) return createAnswer(state);
+  if (call === `POST ${SUB_ISSUES}`) return [201, { id: 27, number: 27 }];
+  if (call === 'POST /graphql') return [200, graphqlAnswer(body.query, state.requests.length)];
+  return [404, { message: 'Not Found' }];
+}
+
 // A fake GitHub: the issue search answers the configured issues (only the open ones when the query
 // says is:open), a create answers an id, a number and a node_id (or createStatus), the sub-issue
 // link answers 201, and graphql answers board 1 with its Status field for the query and a success
 // for each mutation.
 async function fakeGitHub({ issues = [], createStatus = 201 } = {}) {
   const requests = [];
-  let created = 0;
+  const state = { issues, createStatus, created: 0, requests };
   const server = http.createServer(async (request, response) => {
-    let text = '';
-    for await (const chunk of request) text += chunk;
+    const body = await readBody(request);
     const url = new URL(request.url, 'http://127.0.0.1');
-    const body = text === '' ? null : JSON.parse(text);
     requests.push({ method: request.method, path: request.url, url, body, headers: request.headers });
-    const answer = (status, value) => {
-      response.writeHead(status, { 'content-type': 'application/json' });
-      response.end(JSON.stringify(value));
-    };
-    if (request.method === 'GET' && url.pathname === '/search/issues') {
-      const open = url.searchParams.get('q').includes('is:open');
-      const items = issues.filter((issue) => !open || issue.state === 'open');
-      return answer(200, { total_count: items.length, incomplete_results: false, items });
-    }
-    if (request.method === 'POST' && url.pathname === ISSUES) {
-      if (createStatus !== 201) return answer(createStatus, { message: 'Server Error' });
-      created += 1;
-      return answer(201, { id: 9000 + created, number: 300 + created, node_id: `I_fake${created}` });
-    }
-    if (request.method === 'POST' && url.pathname === SUB_ISSUES) return answer(201, { id: 27, number: 27 });
-    if (request.method === 'POST' && url.pathname === '/graphql') {
-      if (body.query.includes('addProjectV2ItemById')) {
-        return answer(200, { data: { addProjectV2ItemById: { item: { id: `PVTI_fake${requests.length}` } } } });
-      }
-      if (body.query.includes('updateProjectV2ItemFieldValue')) {
-        return answer(200, { data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: 'PVTI_updated' } } } });
-      }
-      return answer(200, {
-        data: {
-          user: {
-            projectV2: {
-              id: 'PVT_fake1',
-              field: {
-                id: 'PVTSSF_fakeStatus',
-                name: 'Status',
-                options: [
-                  { id: 'opt-todo', name: 'Todo' },
-                  { id: 'opt-backlog', name: 'Backlog' },
-                  { id: 'opt-done', name: 'Done' },
-                ],
-              },
-            },
-          },
-        },
-      });
-    }
-    return answer(404, { message: 'Not Found' });
+    const [status, value] = route(state, `${request.method} ${url.pathname}`, url, body);
+    response.writeHead(status, { 'content-type': 'application/json' });
+    response.end(JSON.stringify(value));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();

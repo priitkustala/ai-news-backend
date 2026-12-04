@@ -156,14 +156,31 @@ async function readBoard(call: Call, actions: Actions): Promise<Board> {
     }
   }
 }`);
-  const project = isRecord(data.user) && isRecord(data.user.projectV2) ? data.user.projectV2 : undefined;
-  const field = project && isRecord(project.field) ? project.field : undefined;
-  if (!project || typeof project.id !== 'string' || !field || typeof field.id !== 'string' || !Array.isArray(field.options)) {
-    refuse('the board answer', `user.projectV2 of board ${BOARD_NUMBER} with its Status field`, 'present');
-  }
-  const backlog = field.options.find((option: unknown) => isRecord(option) && option.name === BACKLOG);
+  const project = boardProject(data);
+  const field = statusField(project.field);
+  return { projectId: project.id, fieldId: field.id, backlogId: backlogOption(field.options) };
+}
+
+const BOARD_PROJECT = `user.projectV2 of board ${BOARD_NUMBER} with its Status field`;
+
+// The board answer's project with its id, refused by name when absent.
+function boardProject(data: Record<string, unknown>): { id: string; field: unknown } {
+  const project = isRecord(data.user) ? data.user.projectV2 : undefined;
+  if (!isRecord(project) || typeof project.id !== 'string') refuse('the board answer', BOARD_PROJECT, 'present');
+  return { id: project.id, field: project.field };
+}
+
+// The project's Status field with its id and options, refused by name when absent.
+function statusField(field: unknown): { id: string; options: unknown[] } {
+  if (!isRecord(field) || typeof field.id !== 'string' || !Array.isArray(field.options)) refuse('the board answer', BOARD_PROJECT, 'present');
+  return { id: field.id, options: field.options };
+}
+
+// The id of the Status option Backlog, refused by name when absent.
+function backlogOption(options: unknown[]): string {
+  const backlog = options.find((option) => isRecord(option) && option.name === BACKLOG);
   if (!isRecord(backlog) || typeof backlog.id !== 'string') refuse('the board answer', `the Status option ${BACKLOG}`, 'present');
-  return { projectId: project.id, fieldId: field.id, backlogId: backlog.id };
+  return backlog.id;
 }
 
 async function putInBacklog(call: Call, actions: Actions, board: Board, nodeId: string): Promise<void> {
