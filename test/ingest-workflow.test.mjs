@@ -130,3 +130,65 @@ test('the job may run 30 minutes', () => {
   assert.ok(lines.includes('    timeout-minutes: 30'));
   assert.equal(lines.some((line) => /timeout-minutes: (10|20)\b/.test(line)), false);
 });
+
+// priitkustala/ai-news#222: the step ingest keeps its report in $RUNNER_TEMP (its exit code unchanged
+// by pipefail), and the last step file source bugs files one bug per failed source from it, after
+// any outcome, only with the dry run off, with SOURCE_BUG_TOKEN from the secret in that step only.
+const FILING = '      - name: file source bugs';
+
+// The lines that run a command: a run: line, and every line of a run: | block below it.
+function runLines() {
+  const result = [];
+  let block = -1;
+  for (const line of lines) {
+    const indent = line.length - line.trimStart().length;
+    if (block >= 0 && (line === '' || indent > block)) {
+      result.push(line);
+      continue;
+    }
+    block = -1;
+    const content = line.trimStart().replace(/^- /, '');
+    if (content.startsWith('run:')) {
+      result.push(line);
+      if (/^run:\s*\|/.test(content)) block = indent;
+    }
+  }
+  return result;
+}
+
+test('the last step is file source bugs, after any outcome with the dry run off, its token from the secret', () => {
+  assert.deepEqual(steps().at(-1), [
+    FILING,
+    '        if: ${{ always() && (github.event_name == \'schedule\' || inputs.dry_run == false) }}',
+    '        env:',
+    '          SOURCE_BUG_TOKEN: ${{ secrets.SOURCE_BUG_TOKEN }}',
+    '        run: node dist/cli.js file-source-bugs "$RUNNER_TEMP/ingest-report.json"',
+  ]);
+});
+
+test('SOURCE_BUG_TOKEN is in no other step, not in the job\'s environment and in no line that runs a command', () => {
+  const all = steps();
+  assert.ok(all.some((step) => step[0] === FILING), 'the step file source bugs exists');
+  for (const step of all) {
+    if (step[0] === FILING) continue;
+    assert.equal(step.some((line) => line.includes('SOURCE_BUG_TOKEN')), false, `step ${step[0].trim()}`);
+  }
+  assert.equal(jobEnv().some((line) => line.includes('SOURCE_BUG_TOKEN')), false);
+  const run = runLines();
+  assert.ok(run.length > 0, 'the file has lines that run a command');
+  assert.equal(run.some((line) => line.includes('SOURCE_BUG_TOKEN')), false);
+});
+
+test('the step ingest keeps its report with tee under pipefail', () => {
+  const ingest = steps().find((step) => step[0] === '      - name: ingest');
+  assert.ok(ingest, 'the step ingest exists');
+  assert.ok(ingest.some((line) => line.trim() === 'set -o pipefail'), 'set -o pipefail');
+  assert.ok(ingest.some((line) => line.includes('| tee "$RUNNER_TEMP/ingest-report.json"')), 'the report kept by tee');
+});
+
+test('the header comments name priitkustala/ai-news#222', () => {
+  const header = lines.slice(0, lines.indexOf('name: ingest'));
+  assert.ok(header.length > 0, 'the file has header comments');
+  assert.ok(header.every((line) => line.startsWith('#')), 'only comments above name: ingest');
+  assert.ok(header.some((line) => line.includes('priitkustala/ai-news#222')));
+});

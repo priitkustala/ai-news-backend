@@ -17,6 +17,7 @@ import { drawSample } from './measure/draw.js';
 import { sampleFolder } from './measure/sample.js';
 import { summariesApply, summariesPending } from './summaries.js';
 import { digest } from './digest/digest.js';
+import { fileSourceBugs } from './ingest/source-bugs.js';
 
 export const print = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
 export const log = (line: string) => process.stderr.write(`${line}\n`);
@@ -100,6 +101,15 @@ export const COMMANDS: ReadonlyMap<string, Command<unknown>> = new Map([
     run: async () => {
       // done, skipped (no key) and stopped (the model's interface failed) all exit 0.
       print(await digest(log));
+    },
+  })],
+  ['file-source-bugs', command({
+    parse: (args) => {
+      if (args.length !== 1) throw new UsageError('file-source-bugs takes one report file.');
+      return { file: args[0] };
+    },
+    run: async ({ file }) => {
+      await fileSourceBugs(file, process.env, fetch, log);
     },
   })],
   ['seed', command({
