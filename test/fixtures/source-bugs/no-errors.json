@@ -1,0 +1,1 @@
+{"run_id":"9a4f6b12-3e7c-4d21-b5a8-0f1e2d3c4b56","run_date":"2026-12-04","status":"completed","dry_run":false,"fetched_count":124,"processed_count":122,"item_count":652,"source_errors":[],"rejected":[],"requests":[{"source_id":"github-blog-ai","source_type":"feed","host":"feeds.example.test"},{"source_id":"lab-news","source_type":"feed","host":"news.example.test"}]}
