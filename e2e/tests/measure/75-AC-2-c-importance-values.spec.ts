@@ -35,66 +35,70 @@ test(
     // Given: a copy of the committed sample outside the repository, one record with no importance
     const run = runMarker();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ai-news-75-${run}-`));
-    fs.cpSync(path.join(repositoryRoot(), 'fixtures', 'validation-sample'), dir, { recursive: true });
-    const id = withImportance(dir, undefined);
+    try {
+      fs.cpSync(path.join(repositoryRoot(), 'fixtures', 'validation-sample'), dir, { recursive: true });
+      const id = withImportance(dir, undefined);
 
-    // When: measure runs with --sample-dir on the copy
-    const omitted = measure(['--sample-dir', dir]);
+      // When: measure runs with --sample-dir on the copy
+      const omitted = measure(['--sample-dir', dir]);
 
-    // Then: exit 0 and that record's labels come from the fixed lists
-    expect(omitted.exitCode, omitted.stderr).toBe(0);
-    const passedOmitted = recordOf(omitted.report, id);
-    expect(passedOmitted, `the report has the record ${id}`).toBeDefined();
-    expect(passedOmitted?.labels_from_fixed_lists, `${id} with no importance`).toBe(true);
-    expect((passedOmitted?.errors ?? []) as string[]).not.toContain('labels.importance');
+      // Then: exit 0 and that record's labels come from the fixed lists
+      expect(omitted.exitCode, omitted.stderr).toBe(0);
+      const passedOmitted = recordOf(omitted.report, id);
+      expect(passedOmitted, `the report has the record ${id}`).toBeDefined();
+      expect(passedOmitted?.labels_from_fixed_lists, `${id} with no importance`).toBe(true);
+      expect((passedOmitted?.errors ?? []) as string[]).not.toContain('labels.importance');
 
-    // Given: the same record labelled must-read
-    withImportance(dir, 'must-read');
+      // Given: the same record labelled must-read
+      withImportance(dir, 'must-read');
 
-    // When: measure runs with --sample-dir on the copy
-    const accepted = measure(['--sample-dir', dir]);
+      // When: measure runs with --sample-dir on the copy
+      const accepted = measure(['--sample-dir', dir]);
 
-    // Then: exit 0 and that record's labels come from the fixed lists
-    expect(accepted.exitCode, accepted.stderr).toBe(0);
-    const passed = recordOf(accepted.report, id);
-    expect(passed, `the report has the record ${id}`).toBeDefined();
-    expect(passed?.labels_from_fixed_lists, `${id} with importance must-read`).toBe(true);
-    expect((passed?.errors ?? []) as string[]).not.toContain('labels.importance');
+      // Then: exit 0 and that record's labels come from the fixed lists
+      expect(accepted.exitCode, accepted.stderr).toBe(0);
+      const passed = recordOf(accepted.report, id);
+      expect(passed, `the report has the record ${id}`).toBeDefined();
+      expect(passed?.labels_from_fixed_lists, `${id} with importance must-read`).toBe(true);
+      expect((passed?.errors ?? []) as string[]).not.toContain('labels.importance');
 
-    // Given: the same record labelled skip
-    withImportance(dir, 'skip');
+      // Given: the same record labelled skip
+      withImportance(dir, 'skip');
 
-    // When: measure runs again
-    const skipped = measure(['--sample-dir', dir]);
+      // When: measure runs again
+      const skipped = measure(['--sample-dir', dir]);
 
-    // Then: exit 0 and that record's labels come from the fixed lists
-    expect(skipped.exitCode, skipped.stderr).toBe(0);
-    const passedSkip = recordOf(skipped.report, id);
-    expect(passedSkip?.labels_from_fixed_lists, `${id} with importance skip`).toBe(true);
-    expect((passedSkip?.errors ?? []) as string[]).not.toContain('labels.importance');
+      // Then: exit 0 and that record's labels come from the fixed lists
+      expect(skipped.exitCode, skipped.stderr).toBe(0);
+      const passedSkip = recordOf(skipped.report, id);
+      expect(passedSkip?.labels_from_fixed_lists, `${id} with importance skip`).toBe(true);
+      expect((passedSkip?.errors ?? []) as string[]).not.toContain('labels.importance');
 
-    // Given: the same record labelled urgent
-    withImportance(dir, 'urgent');
+      // Given: the same record labelled urgent
+      withImportance(dir, 'urgent');
 
-    // When: measure runs again
-    const refused = measure(['--sample-dir', dir]);
+      // When: measure runs again
+      const refused = measure(['--sample-dir', dir]);
 
-    // Then: exit 0, and the record fails the label check with the error labels.importance
-    expect(refused.exitCode, refused.stderr).toBe(0);
-    const failed = recordOf(refused.report, id);
-    expect(failed?.labels_from_fixed_lists, `${id} with importance urgent`).toBe(false);
-    expect((failed?.errors ?? []) as string[]).toContain('labels.importance');
+      // Then: exit 0, and the record fails the label check with the error labels.importance
+      expect(refused.exitCode, refused.stderr).toBe(0);
+      const failed = recordOf(refused.report, id);
+      expect(failed?.labels_from_fixed_lists, `${id} with importance urgent`).toBe(false);
+      expect((failed?.errors ?? []) as string[]).toContain('labels.importance');
 
-    // Given: the same record with an explicit JSON null as its importance
-    withImportance(dir, null);
+      // Given: the same record with an explicit JSON null as its importance
+      withImportance(dir, null);
 
-    // When: measure runs again
-    const nulled = measure(['--sample-dir', dir]);
+      // When: measure runs again
+      const nulled = measure(['--sample-dir', dir]);
 
-    // Then: exit 0, and the record fails the label check with the error labels.importance
-    expect(nulled.exitCode, nulled.stderr).toBe(0);
-    const failedNull = recordOf(nulled.report, id);
-    expect(failedNull?.labels_from_fixed_lists, `${id} with importance null`).toBe(false);
-    expect((failedNull?.errors ?? []) as string[]).toContain('labels.importance');
+      // Then: exit 0, and the record fails the label check with the error labels.importance
+      expect(nulled.exitCode, nulled.stderr).toBe(0);
+      const failedNull = recordOf(nulled.report, id);
+      expect(failedNull?.labels_from_fixed_lists, `${id} with importance null`).toBe(false);
+      expect((failedNull?.errors ?? []) as string[]).toContain('labels.importance');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   },
 );

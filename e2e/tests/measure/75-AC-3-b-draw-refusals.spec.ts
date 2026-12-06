@@ -19,33 +19,37 @@ test(
     // repository that already holds a sample.json
     const run = runMarker();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ai-news-75-${run}-`));
-    const base = new URL(requireEnv('E2E_FIXTURE_FEED_URL', 'a feed address of the fixture feed server')).origin;
-    const sourcesFile = path.join(dir, 'sources-input.json');
-    fs.writeFileSync(sourcesFile, `${JSON.stringify({ sources: [{ id: 'fixture-openai', name: 'fixture-openai (fixture)',
-      feed_url: `${base}/feeds/openai-news.xml?run=${run}&at=${new Date(Date.now() - 3600_000).toISOString()}`, source_type: 'feed',
-      default_categories: ['releases'], display_policy: 'feed-summary', source_weight: 1 }] }, null, 2)}\n`);
-    const tracked = path.join(repositoryRoot(), 'fixtures', 'feeds');
-    const trackedBefore = fs.readdirSync(tracked).sort();
-    const frozen = path.join(dir, 'frozen');
-    fs.mkdirSync(frozen);
-    const frozenSample = `{"sample_id": "frozen-${run}"}\n`;
-    fs.writeFileSync(path.join(frozen, 'sample.json'), frozenSample);
+    try {
+      const base = new URL(requireEnv('E2E_FIXTURE_FEED_URL', 'a feed address of the fixture feed server')).origin;
+      const sourcesFile = path.join(dir, 'sources-input.json');
+      fs.writeFileSync(sourcesFile, `${JSON.stringify({ sources: [{ id: 'fixture-openai', name: 'fixture-openai (fixture)',
+        feed_url: `${base}/feeds/openai-news.xml?run=${run}&at=${new Date(Date.now() - 3600_000).toISOString()}`, source_type: 'feed',
+        default_categories: ['releases'], display_policy: 'feed-summary', source_weight: 1 }] }, null, 2)}\n`);
+      const tracked = path.join(repositoryRoot(), 'fixtures', 'feeds');
+      const trackedBefore = fs.readdirSync(tracked).sort();
+      const frozen = path.join(dir, 'frozen');
+      fs.mkdirSync(frozen);
+      const frozenSample = `{"sample_id": "frozen-${run}"}\n`;
+      fs.writeFileSync(path.join(frozen, 'sample.json'), frozenSample);
 
-    // When: draw-sample runs with --out the tracked folder
-    const intoTracked = drawSample(['--sources', sourcesFile, '--out', tracked]);
+      // When: draw-sample runs with --out the tracked folder
+      const intoTracked = drawSample(['--sources', sourcesFile, '--out', tracked]);
 
-    // Then: exit 2 with the refusal of a tracked folder, and the folder is unchanged
-    expect(intoTracked.exitCode, intoTracked.stderr).toBe(2);
-    expect(intoTracked.stderr).toContain('usage: --out <folder> holds files tracked by git; a sample of real items never lives in a repository');
-    expect(fs.readdirSync(tracked).sort()).toEqual(trackedBefore);
+      // Then: exit 2 with the refusal of a tracked folder, and the folder is unchanged
+      expect(intoTracked.exitCode, intoTracked.stderr).toBe(2);
+      expect(intoTracked.stderr).toContain('usage: --out <folder> holds files tracked by git; a sample of real items never lives in a repository');
+      expect(fs.readdirSync(tracked).sort()).toEqual(trackedBefore);
 
-    // When: draw-sample runs with --out the folder that already holds sample.json
-    const intoFrozen = drawSample(['--sources', sourcesFile, '--out', frozen]);
+      // When: draw-sample runs with --out the folder that already holds sample.json
+      const intoFrozen = drawSample(['--sources', sourcesFile, '--out', frozen]);
 
-    // Then: exit 2 with the refusal of a frozen sample, and the folder holds only its own sample.json, unchanged
-    expect(intoFrozen.exitCode, intoFrozen.stderr).toBe(2);
-    expect(intoFrozen.stderr).toContain('usage: --out <folder> already holds sample.json; a drawn sample is frozen, draw into a new folder');
-    expect(fs.readdirSync(frozen)).toEqual(['sample.json']);
-    expect(fs.readFileSync(path.join(frozen, 'sample.json'), 'utf8')).toBe(frozenSample);
+      // Then: exit 2 with the refusal of a frozen sample, and the folder holds only its own sample.json, unchanged
+      expect(intoFrozen.exitCode, intoFrozen.stderr).toBe(2);
+      expect(intoFrozen.stderr).toContain('usage: --out <folder> already holds sample.json; a drawn sample is frozen, draw into a new folder');
+      expect(fs.readdirSync(frozen)).toEqual(['sample.json']);
+      expect(fs.readFileSync(path.join(frozen, 'sample.json'), 'utf8')).toBe(frozenSample);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   },
 );
