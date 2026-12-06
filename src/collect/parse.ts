@@ -1,5 +1,5 @@
 // Parsing of one feed body into its entries (priitkustala/ai-news-backend#1, S-02): RSS 2.0,
-// RSS 1.0 (RDF) and Atom, with the approved parser fast-xml-parser 5.11.2. No DTD is
+// RSS 1.0 (RDF) and Atom, with the approved parser fast-xml-parser 5.12.1. No DTD is
 // processed (B-03): a document that carries a DOCTYPE declaration is refused before the
 // validator or the parser sees it, so their DTD readers never run. The XML is then
 // validated, because the parser itself accepts malformed input; entity processing stays off,
