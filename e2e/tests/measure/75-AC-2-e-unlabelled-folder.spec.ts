@@ -44,33 +44,37 @@ test(
     // Given: a synthetic sources file in a fresh folder outside the repository
     const run = runMarker();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ai-news-75-${run}-`));
-    const sourcesFile = path.join(dir, 'sources-input.json');
-    fs.writeFileSync(sourcesFile, `${JSON.stringify(syntheticSources(run, Date.now()), null, 2)}\n`);
-    const out = path.join(dir, 'sample');
+    try {
+      const sourcesFile = path.join(dir, 'sources-input.json');
+      fs.writeFileSync(sourcesFile, `${JSON.stringify(syntheticSources(run, Date.now()), null, 2)}\n`);
+      const out = path.join(dir, 'sample');
 
-    // When: draw-sample draws the folder, and measure runs with --sample-dir on it, unlabelled
-    const draw = drawSample(['--sources', sourcesFile, '--out', out]);
-    const result = measure(['--sample-dir', out]);
+      // When: draw-sample draws the folder, and measure runs with --sample-dir on it, unlabelled
+      const draw = drawSample(['--sources', sourcesFile, '--out', out]);
+      const result = measure(['--sample-dir', out]);
 
-    // Then: the draw wrote an unlabelled labels.json; measure exits 0 on it, scores no record, and every
-    // share that needs a label is unavailable with its reason
-    expect(draw.exitCode, draw.stderr).toBe(0);
-    const labels = JSON.parse(fs.readFileSync(path.join(out, 'labels.json'), 'utf8')) as { label_origin: string; items: { labels: object }[] };
-    expect(labels.label_origin).toBe('unlabelled');
-    expect(labels.items.length, 'the drawn folder has items').toBeGreaterThan(0);
-    for (const item of labels.items) expect(item.labels).toEqual({});
+      // Then: the draw wrote an unlabelled labels.json; measure exits 0 on it, scores no record, and every
+      // share that needs a label is unavailable with its reason
+      expect(draw.exitCode, draw.stderr).toBe(0);
+      const labels = JSON.parse(fs.readFileSync(path.join(out, 'labels.json'), 'utf8')) as { label_origin: string; items: { labels: object }[] };
+      expect(labels.label_origin).toBe('unlabelled');
+      expect(labels.items.length, 'the drawn folder has items').toBeGreaterThan(0);
+      for (const item of labels.items) expect(item.labels).toEqual({});
 
-    expect(result.exitCode, result.stderr).toBe(0);
-    const report = result.report ?? {};
-    expect(report.label_origin).toBe('unlabelled');
-    expect((report.counts as Record<string, unknown> | undefined)?.scored_items).toBe(0);
-    for (const metric of LABELLED_SHARES) expect(isUnavailable(report[metric]), `${metric} is unavailable with a reason`).toBe(true);
-    for (const [category, value] of Object.entries((report.category_accuracy_per_category ?? {}) as Record<string, unknown>)) {
-      expect(isUnavailable(value), `category_accuracy_per_category.${category}`).toBe(true);
-    }
-    expect(shareOk(report.other_share), 'other_share keeps its shape').toBe(true);
-    for (const [source, value] of Object.entries((report.summary_presence_per_source ?? {}) as Record<string, unknown>)) {
-      expect(shareOk(value), `summary_presence_per_source.${source}`).toBe(true);
+      expect(result.exitCode, result.stderr).toBe(0);
+      const report = result.report ?? {};
+      expect(report.label_origin).toBe('unlabelled');
+      expect((report.counts as Record<string, unknown> | undefined)?.scored_items).toBe(0);
+      for (const metric of LABELLED_SHARES) expect(isUnavailable(report[metric]), `${metric} is unavailable with a reason`).toBe(true);
+      for (const [category, value] of Object.entries((report.category_accuracy_per_category ?? {}) as Record<string, unknown>)) {
+        expect(isUnavailable(value), `category_accuracy_per_category.${category}`).toBe(true);
+      }
+      expect(shareOk(report.other_share), 'other_share keeps its shape').toBe(true);
+      for (const [source, value] of Object.entries((report.summary_presence_per_source ?? {}) as Record<string, unknown>)) {
+        expect(shareOk(value), `summary_presence_per_source.${source}`).toBe(true);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   },
 );

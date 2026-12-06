@@ -19,29 +19,33 @@ test(
     // Given: a copy of the committed sample outside the repository, every record labelled must-read or skip
     const run = runMarker();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ai-news-75-${run}-`));
-    fs.cpSync(path.join(repositoryRoot(), 'fixtures', 'validation-sample'), dir, { recursive: true });
-    const file = path.join(dir, 'labels.json');
-    const labels = JSON.parse(fs.readFileSync(file, 'utf8')) as LabelsFile;
-    labels.items.forEach((item, index) => { item.labels.importance = index % 2 === 0 ? 'must-read' : 'skip'; });
-    fs.writeFileSync(file, `${JSON.stringify(labels, null, 2)}\n`);
-    expect(labels.items.length, 'prerequisite: the copy has label records').toBeGreaterThan(0);
+    try {
+      fs.cpSync(path.join(repositoryRoot(), 'fixtures', 'validation-sample'), dir, { recursive: true });
+      const file = path.join(dir, 'labels.json');
+      const labels = JSON.parse(fs.readFileSync(file, 'utf8')) as LabelsFile;
+      labels.items.forEach((item, index) => { item.labels.importance = index % 2 === 0 ? 'must-read' : 'skip'; });
+      fs.writeFileSync(file, `${JSON.stringify(labels, null, 2)}\n`);
+      expect(labels.items.length, 'prerequisite: the copy has label records').toBeGreaterThan(0);
 
-    // When: measure runs with --sample-dir on the copy
-    const result = measure(['--sample-dir', dir]);
+      // When: measure runs with --sample-dir on the copy
+      const result = measure(['--sample-dir', dir]);
 
-    // Then: every record still passes the label check, and both top-N shares are unavailable with the
-    // reason of N and the ranking weights, no longer the missing must-read or skip label
-    expect(result.exitCode, result.stderr).toBe(0);
-    const report = result.report ?? {};
-    const fixtures = (Array.isArray(report.fixtures) ? report.fixtures : []) as Record<string, unknown>[];
-    for (const item of labels.items) {
-      expect(fixtures.find((f) => f.fixture_id === item.fixture_id)?.labels_from_fixed_lists, item.fixture_id).toBe(true);
-    }
-    for (const metric of ['top_n_must_read_share', 'top_n_skip_share']) {
-      const value = (report[metric] ?? {}) as Record<string, unknown>;
-      expect(value.value, metric).toBeNull();
-      expect(String(value.unavailable_reason), metric).toContain('N and the ranking weights are not set (OD-26 open)');
-      expect(String(value.unavailable_reason), metric).not.toContain('must-read or skip label');
+      // Then: every record still passes the label check, and both top-N shares are unavailable with the
+      // reason of N and the ranking weights, no longer the missing must-read or skip label
+      expect(result.exitCode, result.stderr).toBe(0);
+      const report = result.report ?? {};
+      const fixtures = (Array.isArray(report.fixtures) ? report.fixtures : []) as Record<string, unknown>[];
+      for (const item of labels.items) {
+        expect(fixtures.find((f) => f.fixture_id === item.fixture_id)?.labels_from_fixed_lists, item.fixture_id).toBe(true);
+      }
+      for (const metric of ['top_n_must_read_share', 'top_n_skip_share']) {
+        const value = (report[metric] ?? {}) as Record<string, unknown>;
+        expect(value.value, metric).toBeNull();
+        expect(String(value.unavailable_reason), metric).toContain('N and the ranking weights are not set (OD-26 open)');
+        expect(String(value.unavailable_reason), metric).not.toContain('must-read or skip label');
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   },
 );

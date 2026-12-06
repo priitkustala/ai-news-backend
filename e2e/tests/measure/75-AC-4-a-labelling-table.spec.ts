@@ -40,47 +40,51 @@ test(
     // Given: a synthetic sources file in a fresh folder outside the repository
     const run = runMarker();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ai-news-75-${run}-`));
-    const sourcesFile = path.join(dir, 'sources-input.json');
-    fs.writeFileSync(sourcesFile, `${JSON.stringify(syntheticSources(run, Date.now()), null, 2)}\n`);
-    const out = path.join(dir, 'sample');
+    try {
+      const sourcesFile = path.join(dir, 'sources-input.json');
+      fs.writeFileSync(sourcesFile, `${JSON.stringify(syntheticSources(run, Date.now()), null, 2)}\n`);
+      const out = path.join(dir, 'sample');
 
-    // When: draw-sample draws the folder
-    const draw = drawSample(['--sources', sourcesFile, '--out', out]);
+      // When: draw-sample draws the folder
+      const draw = drawSample(['--sources', sourcesFile, '--out', out]);
 
-    // Then: the table's heading, legend, header, rows and cells hold
-    expect(draw.exitCode, draw.stderr).toBe(0);
-    const sampleBytes = fs.readFileSync(path.join(out, 'sample.json'));
-    const sample = JSON.parse(sampleBytes.toString('utf8')) as { sample_id: string; sources: { feed: string[] }[] };
-    const labels = JSON.parse(fs.readFileSync(path.join(out, 'labels.json'), 'utf8')) as { items: { fixture_id: string; source_id: string; link: string }[] };
-    const sampleItems = sample.sources.reduce((n, s) => n + s.feed.join('\n').split('<item>').length - 1, 0);
-    const table = fs.readFileSync(path.join(out, 'labelling-table.md'), 'utf8');
-    const lines = table.split('\n');
+      // Then: the table's heading, legend, header, rows and cells hold
+      expect(draw.exitCode, draw.stderr).toBe(0);
+      const sampleBytes = fs.readFileSync(path.join(out, 'sample.json'));
+      const sample = JSON.parse(sampleBytes.toString('utf8')) as { sample_id: string; sources: { feed: string[] }[] };
+      const labels = JSON.parse(fs.readFileSync(path.join(out, 'labels.json'), 'utf8')) as { items: { fixture_id: string; source_id: string; link: string }[] };
+      const sampleItems = sample.sources.reduce((n, s) => n + s.feed.join('\n').split('<item>').length - 1, 0);
+      const table = fs.readFileSync(path.join(out, 'labelling-table.md'), 'utf8');
+      const lines = table.split('\n');
 
-    const heading = lines.find((l) => l.startsWith('# ')) ?? '';
-    expect(heading).toContain(sample.sample_id);
-    expect(heading).toContain(createHash('sha256').update(sampleBytes).digest('hex'));
+      const heading = lines.find((l) => l.startsWith('# ')) ?? '';
+      expect(heading).toContain(sample.sample_id);
+      expect(heading).toContain(createHash('sha256').update(sampleBytes).digest('hex'));
 
-    const headerAt = lines.indexOf(HEADER);
-    expect(headerAt, 'the header row is exactly the eight columns').toBeGreaterThan(0);
-    expect(lines.filter((l) => l.trim().startsWith('| fixture_id')).length, 'one header row').toBe(1);
-    expect(cells(lines[headerAt + 1]).every((c) => /^:?-{3,}:?$/.test(c)) && cells(lines[headerAt + 1]).length === 8, 'the separator row').toBe(true);
-    const legend = lines.slice(0, headerAt).join('\n');
-    for (const value of ['true', 'false', 'releases', 'research', 'policy', 'business', 'other', 'must-read', 'skip']) {
-      expect(legend, `the legend lists ${value}`).toContain(`\`${value}\``);
+      const headerAt = lines.indexOf(HEADER);
+      expect(headerAt, 'the header row is exactly the eight columns').toBeGreaterThan(0);
+      expect(lines.filter((l) => l.trim().startsWith('| fixture_id')).length, 'one header row').toBe(1);
+      expect(cells(lines[headerAt + 1]).every((c) => /^:?-{3,}:?$/.test(c)) && cells(lines[headerAt + 1]).length === 8, 'the separator row').toBe(true);
+      const legend = lines.slice(0, headerAt).join('\n');
+      for (const value of ['true', 'false', 'releases', 'research', 'policy', 'business', 'other', 'must-read', 'skip']) {
+        expect(legend, `the legend lists ${value}`).toContain(`\`${value}\``);
+      }
+
+      const rows = lines.slice(headerAt + 2).filter((l) => l.trim().startsWith('|'));
+      expect(rows.length, 'one row per item of sample.json').toBe(sampleItems);
+      expect(rows.length, 'one row per item of labels.json').toBe(labels.items.length);
+      const parsed = rows.map(cells);
+      for (const row of parsed) expect(row.length, 'eight cells a row').toBe(8);
+      expect(parsed.map((r) => r[0]), 'every fixture_id once, in sample order').toEqual(labels.items.map((i) => i.fixture_id));
+      expect(parsed.map((r) => r[1])).toEqual(labels.items.map((i) => i.source_id));
+      expect(parsed.map((r) => r[3])).toEqual(labels.items.map((i) => i.link));
+      for (const row of parsed) expect(row.slice(4), `${row[0]}: the label cells are empty`).toEqual(['', '', '', '']);
+
+      const byLink = (suffix: string) => parsed.find((r) => r[3].endsWith(suffix));
+      expect(byLink(`${run}-item-03`)?.[2], 'a | in a title is written \\|').toBe(`${run} synthetic AI model note 03 \\| with a bar`);
+      expect(byLink(`${run}-item-05`)?.[2], 'a line break in a title is a space').toBe(`${run} synthetic AI model note 05 first line second line`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
-
-    const rows = lines.slice(headerAt + 2).filter((l) => l.trim().startsWith('|'));
-    expect(rows.length, 'one row per item of sample.json').toBe(sampleItems);
-    expect(rows.length, 'one row per item of labels.json').toBe(labels.items.length);
-    const parsed = rows.map(cells);
-    for (const row of parsed) expect(row.length, 'eight cells a row').toBe(8);
-    expect(parsed.map((r) => r[0]), 'every fixture_id once, in sample order').toEqual(labels.items.map((i) => i.fixture_id));
-    expect(parsed.map((r) => r[1])).toEqual(labels.items.map((i) => i.source_id));
-    expect(parsed.map((r) => r[3])).toEqual(labels.items.map((i) => i.link));
-    for (const row of parsed) expect(row.slice(4), `${row[0]}: the label cells are empty`).toEqual(['', '', '', '']);
-
-    const byLink = (suffix: string) => parsed.find((r) => r[3].endsWith(suffix));
-    expect(byLink(`${run}-item-03`)?.[2], 'a | in a title is written \\|').toBe(`${run} synthetic AI model note 03 \\| with a bar`);
-    expect(byLink(`${run}-item-05`)?.[2], 'a line break in a title is a space').toBe(`${run} synthetic AI model note 05 first line second line`);
   },
 );

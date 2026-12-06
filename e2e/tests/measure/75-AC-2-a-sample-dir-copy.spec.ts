@@ -17,17 +17,21 @@ test(
     // Given: a copy of fixtures/validation-sample in a fresh folder under the system's temporary folder
     const run = runMarker();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ai-news-75-${run}-`));
-    fs.cpSync(path.join(repositoryRoot(), 'fixtures', 'validation-sample'), dir, { recursive: true });
-    expect(fs.existsSync(path.join(dir, 'sample.json')) && fs.existsSync(path.join(dir, 'labels.json')), 'prerequisite: the copy holds both files').toBe(true);
+    try {
+      fs.cpSync(path.join(repositoryRoot(), 'fixtures', 'validation-sample'), dir, { recursive: true });
+      expect(fs.existsSync(path.join(dir, 'sample.json')) && fs.existsSync(path.join(dir, 'labels.json')), 'prerequisite: the copy holds both files').toBe(true);
 
-    // When: measure runs with --sample-dir on the copy, and without the option
-    const withOption = measure(['--sample-dir', dir]);
-    const without = measure();
+      // When: measure runs with --sample-dir on the copy, and without the option
+      const withOption = measure(['--sample-dir', dir]);
+      const without = measure();
 
-    // Then: both exit 0 and the two reports are equal
-    expect(withOption.exitCode, withOption.stderr).toBe(0);
-    expect(without.exitCode, without.stderr).toBe(0);
-    expect(withOption.report, 'the report of the copy').toBeDefined();
-    expect(withOption.report).toEqual(without.report);
+      // Then: both exit 0 and the two reports are equal
+      expect(withOption.exitCode, withOption.stderr).toBe(0);
+      expect(without.exitCode, without.stderr).toBe(0);
+      expect(withOption.report, 'the report of the copy').toBeDefined();
+      expect(withOption.report).toEqual(without.report);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   },
 );
