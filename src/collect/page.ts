@@ -1,6 +1,7 @@
 // The reader of a vendor's own news page, the source kind `page` (priitkustala/ai-news-backend#41).
 // The page publishes no feed: its posts are the anchors to /news/ addresses of one HTML listing,
-// each with the post's title and a date written as text ("Mon D, YYYY"). Only the title, the
+// each with the post's title and a date written as text ("Mon D, YYYY"); an address none of whose
+// anchors holds a heading is no post (backend#76: a category link in a card). Only the title, the
 // link and the date are kept, never the page's other text (B-12, B-27). Before the page, the
 // host's robots file is read once and its rule for this job's agent is respected. A page that
 // answers but yields no readable post is the source's failure, so a changed layout is a visible
@@ -152,6 +153,21 @@ function titleOf(anchor: Element): string {
   return title.replace(/\s+/g, ' ').trim();
 }
 
+// The post anchors of a page, each with its post address: an address is a post only when at least
+// one of its anchors holds a heading. A category, series or navigation link to a /news/ address
+// holds no heading, so it is not a post, and the walk of cardDate passes over the card it sits in.
+function postAnchors(anchors: Element[], base: URL): Map<Element, string> {
+  const linked = new Map<Element, string>();
+  const headed = new Set<string>();
+  for (const anchor of anchors) {
+    const address = postAddress(anchor, base);
+    if (!address) continue;
+    linked.set(anchor, address);
+    if (descendants(anchor).some((e) => /^h[1-6]$/.test(e.name))) headed.add(address);
+  }
+  return new Map([...linked].filter(([, address]) => headed.has(address)));
+}
+
 // The date of a post anchor's card: the anchor itself when it holds a date, otherwise the
 // nearest enclosing element that holds a date and no other post address.
 function cardDate(anchor: Element, address: string, addresses: Map<Element, string>): string | null {
@@ -164,15 +180,12 @@ function cardDate(anchor: Element, address: string, addresses: Map<Element, stri
 }
 
 // The posts of a news page, in page order, each address once; a post link with no title or no
-// date is not an item and is counted in `rejected` by kind.
+// date is not an item, and each such link is one string in `rejected` (the untitled first), naming
+// a number and no title or link.
 export function parsePageItems(html: string, pageUrl: string): { entries: FeedEntry[]; rejected: string[] } {
   const base = new URL(pageUrl);
   const anchors = descendants(scan(html)).filter((e) => e.name === 'a');
-  const addresses = new Map<Element, string>();
-  for (const anchor of anchors) {
-    const address = postAddress(anchor, base);
-    if (address) addresses.set(anchor, address);
-  }
+  const addresses = postAnchors(anchors, base);
   const posts = new Map<string, { title: string; published: string | null }>();
   for (const [anchor, address] of addresses) {
     const post = posts.get(address) ?? { title: '', published: null };
@@ -188,9 +201,10 @@ export function parsePageItems(html: string, pageUrl: string): { entries: FeedEn
     else if (!published) undated += 1;
     else entries.push({ title, link, summary: null, published, guid: null });
   }
-  const rejected: string[] = [];
-  if (untitled) rejected.push(`page: ${untitled} link(s) without a title`);
-  if (undated) rejected.push(`page: ${undated} link(s) without a date`);
+  const rejected: string[] = [
+    ...Array<string>(untitled).fill('page: 1 link without a title'),
+    ...Array<string>(undated).fill('page: 1 link without a date'),
+  ];
   return { entries, rejected };
 }
 
