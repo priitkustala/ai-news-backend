@@ -16,6 +16,13 @@ const file = path.join(root, 'config', 'sources.json');
 const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
 const CATEGORIES = new Set(['releases', 'research', 'policy', 'business', 'other']);
 
+// The rule of one row by its own fields (priitkustala/ai-news-backend#67): any id may be any of the
+// three kinds and either display value, so a second page row or any feed is one more row.
+function rowRule(s) {
+  assert.ok(['feed', 'page', 'reddit'].includes(s.source_type), `${s.id}: source_type ${s.source_type}`);
+  assert.ok(['title-link', 'feed-summary'].includes(s.display_policy), `${s.id}: display_policy ${s.display_policy}`);
+}
+
 test('config/sources.json parses and holds a list under the key sources', () => {
   const config = read();
   assert.ok(Array.isArray(config.sources) && config.sources.length > 0);
@@ -25,8 +32,7 @@ test('every row is well formed and the ids are unique', () => {
   const { sources } = read();
   assert.equal(new Set(sources.map((s) => s.id)).size, sources.length, 'ids are unique');
   for (const s of sources) {
-    assert.equal(s.source_type, s.id === 'anthropic-news-mirror' ? 'page' : 'feed', `${s.id}: source_type`);
-    assert.ok(['feed-summary', 'title-link'].includes(s.display_policy), `${s.id}: display_policy`);
+    rowRule(s);
     assert.ok(Array.isArray(s.default_categories) && s.default_categories.every((c) => CATEGORIES.has(c)), `${s.id}: categories`);
     assert.ok(typeof s.source_weight === 'number' && s.source_weight > 0, `${s.id}: source_weight`);
   }
@@ -115,4 +121,75 @@ test('draw-sample refuses a copy of config/sources.json whose second row repeats
   fs.rmSync(dir, { recursive: true, force: true });
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /a source id appears twice/);
+});
+
+// seed-sources on a list of one row, with a database address on a closed port: a refusal of the
+// file exits 2 before any connection, a connection attempt exits 1.
+function seedSourcesOne(row) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-news-67-'));
+  try {
+    const sourcesFile = path.join(dir, 'sources.json');
+    fs.writeFileSync(sourcesFile, JSON.stringify({ sources: [row] }));
+    return spawnSync(process.execPath, [path.join(root, 'dist', 'cli.js'), 'seed-sources', sourcesFile], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, MIGRATION_DATABASE_URL: 'postgres://unit@127.0.0.1:9/none' },
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('backend#67 AC-1: seed-sources refuses a row of source_type rss naming its id, before any connection', () => {
+  const result = seedSourcesOne({
+    id: 'typo-feed',
+    name: 'Typo feed',
+    feed_url: 'http://example.invalid/typo-feed.xml',
+    source_type: 'rss',
+    default_categories: ['releases'],
+    display_policy: 'feed-summary',
+    source_weight: 1,
+  });
+  assert.equal(result.status, 2, result.stderr);
+  assert.ok(result.stderr.includes('--sources <file>: source typo-feed: source_type must be feed, page or reddit'), result.stderr);
+});
+
+test('backend#67 AC-2: seed-sources refuses a row of display_policy full-text naming its id', () => {
+  const result = seedSourcesOne({
+    id: 'typo-display',
+    name: 'Typo display',
+    feed_url: 'http://example.invalid/typo-display.xml',
+    source_type: 'feed',
+    default_categories: ['releases'],
+    display_policy: 'full-text',
+    source_weight: 1,
+  });
+  assert.equal(result.status, 2, result.stderr);
+  assert.ok(result.stderr.includes('--sources <file>: source typo-display: display_policy must be title-link or feed-summary'), result.stderr);
+});
+
+test('backend#67 AC-3: a copy of the list with a second page row passes the per-row rule', () => {
+  const committed = read();
+  const config = read();
+  config.sources.push({
+    id: 'second-page-row',
+    name: 'Second page row',
+    feed_url: 'http://example.invalid/news',
+    source_type: 'page',
+    default_categories: ['releases'],
+    display_policy: 'title-link',
+    source_weight: 1,
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-news-67-'));
+  let copy;
+  try {
+    const copyFile = path.join(dir, 'sources.json');
+    fs.writeFileSync(copyFile, JSON.stringify(config));
+    copy = JSON.parse(fs.readFileSync(copyFile, 'utf8'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(copy.sources.length, committed.sources.length + 1);
+  for (const s of copy.sources) rowRule(s);
+  for (const s of committed.sources) rowRule(s);
 });
