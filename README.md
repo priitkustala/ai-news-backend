@@ -5,3 +5,66 @@ The backend services of ai-news: they collect AI-specific news, process it and s
 ## Source bugs
 
 With the dry run off, the last step of the ingest workflow, `file source bugs`, runs `node dist/cli.js file-source-bugs` on the run report the step ingest keeps: for each failed source it files one bug in priitkustala/ai-news, on board 1 in Backlog under #27, and files no second one while an open bug of that source exists; a run that failed as a whole files none (priitkustala/ai-news#222). The step needs the GitHub Actions secret `SOURCE_BUG_TOKEN` of this repository, set by the owner: a fine-grained token for the issues and board 1 of priitkustala/ai-news. While it is absent, the step prints the one line `file-source-bugs: skipped: the secret SOURCE_BUG_TOKEN is not set` and files nothing.
+
+## Restore rehearsal
+
+The weekly workflow `backup database` (`.github/workflows/backup-database.yml`, priitkustala/ai-news-backend#72) keeps each backup as the artifact `database-dump-<run id>` for 30 days, encrypted to the owner key. This rehearsal proves once that such a backup can be read back. The owner does it once, by hand, never an agent. Never restore into staging, and never into the local stack of a working copy: only into the throwaway container below. The private key lives in the owner password manager. Nothing printed here is pasted anywhere except the two counts of step 6.
+
+The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<run id>` is the id of the backup run to restore.
+
+1. Download the artifact of the backup run into a new empty folder:
+
+   ```
+   mkdir restore-rehearsal && cd restore-rehearsal
+   gh run download <run id> --repo priitkustala/ai-news-backend --name database-dump-<run id>
+   ls
+   ```
+
+2. Make a throwaway GnuPG home in that folder, import the private key into it (paste it from the owner password manager straight into the import, then press Ctrl+D; never into a file), and decrypt the backup into `database-dump.sql`:
+
+   ```
+   mkdir -m 700 gnupg
+   gpg --homedir ./gnupg --import
+   gpg --homedir ./gnupg --output database-dump.sql --decrypt database-dump-<run id>.gpg
+   ```
+
+3. Start a throwaway container from the same pinned image as the service `ai-news-db` of `.devcontainer/docker-compose.override.yml`, named `restore-rehearsal`, with no published port, no volume and no network of the stack. Type a throwaway password at the prompt, never a real secret. Then repeat the readiness check until it answers `accepting connections`:
+
+   ```
+   export MSYS_NO_PATHCONV=1
+   read -rs -p 'Throwaway password: ' REHEARSAL_PASSWORD; echo
+   docker run -d --name restore-rehearsal -e POSTGRES_PASSWORD="$REHEARSAL_PASSWORD" -e POSTGRES_HOST=/var/run/postgresql -e POSTGRES_DB=postgres supabase/postgres:17.11.0.003@sha256:7374d196da7e301512cc5329e18040e0f7bb856287b323777cdadecccbc6c7e4 postgres -c config_file=/etc/postgresql/postgresql.conf
+   docker exec restore-rehearsal pg_isready -U postgres -h localhost
+   ```
+
+4. Create the one role the migrations create and the backup grants to that the image does not carry (`anon` and `authenticated` come with the image), in the form the migration uses:
+
+   ```
+   docker exec -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1 -c 'create role ingest_job nologin noinherit'
+   ```
+
+5. Restore the backup. It must end without an error line:
+
+   ```
+   docker exec -i -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1 < database-dump.sql
+   ```
+
+6. Print the two counts. Both must be above 0. Write only these two numbers on priitkustala/ai-news-backend#72, in a comment starting `#answer`:
+
+   ```
+   docker exec -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -XAtc 'select count(*) from public.items'
+   docker exec -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -XAtc 'select count(*) from app_private.sources'
+   ```
+
+7. Clean up: remove the container, then the decrypted file, the encrypted file and the throwaway GnuPG home with the folder, and check that they are gone:
+
+   ```
+   docker rm -f -v restore-rehearsal
+   unset REHEARSAL_PASSWORD
+   cd ..
+   rm -rf restore-rehearsal
+   ls restore-rehearsal
+   docker ps -a --filter name=restore-rehearsal
+   ```
+
+   `ls` answers that `restore-rehearsal` does not exist, and `docker ps` lists no container.

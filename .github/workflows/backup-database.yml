@@ -1,0 +1,50 @@
+# priitkustala/ai-news-backend#72 (WB-1): the weekly encrypted backup of the production database.
+# Runs on Mondays at 03:00 UTC by the schedule, which GitHub runs from main only, or when the owner starts it by hand; no agent starts, approves or reruns it.
+# Its three steps are the checkout, dump and upload steps of deploy-database.yml copied line for line and kept equal by test/backup-workflow.test.mjs; this file sets no DRY_RUN, so their condition on it always holds.
+# The database secret is an environment secret the owner sets, never in a file.
+name: backup database
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-database-production
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    env:
+      MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: dump
+        if: env.DRY_RUN != 'true'
+        env:
+          DUMP_PUBLIC_KEY: ${{ vars.DUMP_PUBLIC_KEY }}
+        shell: bash
+        run: |
+          test -n "$DUMP_PUBLIC_KEY" || { echo 'dump: the repository variable DUMP_PUBLIC_KEY is empty'; exit 1; }
+          major=$(( $(psql "$MIGRATION_DATABASE_URL" -XAtc 'show server_version_num') / 10000 ))
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -q --no-install-recommends "postgresql-client-$major" > /dev/null
+          echo "server major $major, pg_dump $("/usr/lib/postgresql/$major/bin/pg_dump" --version | awk '{print $3}')"
+          printf '%s\n' "$DUMP_PUBLIC_KEY" > dump-key.asc
+          "/usr/lib/postgresql/$major/bin/pg_dump" --schema=public --schema=app_private --no-owner "$MIGRATION_DATABASE_URL" \
+            | gpg --batch --yes --recipient-file dump-key.asc --output "database-dump-$GITHUB_RUN_ID.gpg" --encrypt
+      - if: env.DRY_RUN != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: database-dump-${{ github.run_id }}
+          path: database-dump-${{ github.run_id }}.gpg
+          if-no-files-found: error
+          retention-days: 30
