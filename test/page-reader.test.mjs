@@ -109,3 +109,45 @@ test('AC-4: collectPage requests only the robots file when a prefix group disall
   }
   assert.deepEqual(requested, ['http://fixture.test/robots.txt']);
 });
+
+// priitkustala/ai-news-backend#76: a card that also holds a category link to another /news/
+// address (fixtures/pages/news-category-links.html), and one rejected string per link.
+test('backend#76 AC-2: each undated post link is one rejected string, naming a number and no title or link', () => {
+  const { rejected } = parsePageItems(page('news-category-links.html'), PAGE_URL);
+  assert.equal(rejected.length, 2, 'one string per undated link');
+  for (const reason of rejected) {
+    assert.equal(reason, 'page: 1 link without a date');
+    assert.ok(!reason.includes('unit'), 'the rejection names no title or link');
+  }
+});
+
+test('backend#76: a post whose card date stands beside a category link is an entry with that date, and the category link is no post', () => {
+  const { entries, rejected } = parsePageItems(page('news-category-links.html'), PAGE_URL);
+  assert.equal(entries.length, 4);
+  assert.deepEqual(entries.map((e) => e.link), [
+    'http://fixture.test/news/unit-example-one',
+    'http://fixture.test/news/unit-example-two',
+    'http://fixture.test/news/unit-example-three',
+    'http://fixture.test/news/unit-example-beside-topic',
+  ]);
+  assert.deepEqual(entries.map((e) => e.published), [
+    '2026-11-03T00:00:00.000Z',
+    '2026-10-28T00:00:00.000Z',
+    '2026-10-21T00:00:00.000Z',
+    '2026-10-28T00:00:00.000Z',
+  ]);
+  assert.ok(entries.every((e) => !e.link.includes('example-topic')), 'the category link is no entry');
+  assert.equal(rejected.length, 2);
+  assert.ok(rejected.every((reason) => !reason.includes('example-topic')), 'the category link is not rejected');
+});
+
+test('backend#76: each untitled post link is one rejected string', () => {
+  const html = '<main>'
+    + '<article><a href="/news/unit-untitled-1"><h3></h3><time>Nov 3, 2026</time></a></article>'
+    + '<article><a href="/news/unit-untitled-2"><h3></h3><time>Nov 3, 2026</time></a></article>'
+    + '</main>';
+  const { entries, rejected } = parsePageItems(html, PAGE_URL);
+  assert.equal(entries.length, 0);
+  assert.equal(rejected.length, 2, 'one string per untitled link');
+  assert.deepEqual(rejected, ['page: 1 link without a title', 'page: 1 link without a title']);
+});
