@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- Synthetic fixture for priitkustala/ai-news-backend#76: a news listing page whose last card also
+     holds a category link to another /news/ address. Every title, link and text in it is invented;
+     none is a real post. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Fixture news listing with category links</title>
+</head>
+<body>
+  <header>
+    <nav><a href="/">Home</a></nav>
+  </header>
+  <main>
+    <section class="list">
+      <ul>
+        <li>
+          <article class="card">
+            <a class="card-link" href="/news/{{run}}-example-one">
+              <h3 class="card-title">{{run}}-page-1 synthetic announcement one</h3>
+              <time class="card-date">{{page_date_0}}</time>
+            </a>
+          </article>
+        </li>
+        <li>
+          <article class="card">
+            <a class="card-link" href="/news/{{run}}-example-two">
+              <h3 class="card-title">{{run}}-page-2 synthetic announcement two</h3>
+              <time class="card-date">{{page_date_6}}</time>
+            </a>
+          </article>
+        </li>
+        <li>
+          <article class="card">
+            <a class="card-link" href="/news/{{run}}-example-three">
+              <h3 class="card-title">{{run}}-page-3 synthetic announcement three</h3>
+              <time class="card-date">{{page_date_13}}</time>
+            </a>
+          </article>
+        </li>
+        <li>
+          <article class="card">
+            <a class="card-link" href="/news/{{run}}-example-undated-one">
+              <h3 class="card-title">{{run}}-page-4 synthetic card without a date</h3>
+            </a>
+          </article>
+        </li>
+        <li>
+          <article class="card">
+            <a class="card-link" href="/news/{{run}}-example-undated-two">
+              <h3 class="card-title">{{run}}-page-5 another synthetic card without a date</h3>
+            </a>
+          </article>
+        </li>
+        <li>
+          <div class="card">
+            <div class="card-head">
+              <a href="/news/{{run}}-example-beside-topic">
+                <span class="card-kicker">Invented</span>
+                <span class="card-icon"></span>
+                <h3 class="card-title">{{run}}-page-6 synthetic announcement beside a topic link</h3>
+              </a>
+            </div>
+            <div class="card-text">
+              <a href="/news/{{run}}-example-beside-topic">
+                <span class="card-kicker">Invented</span>
+                <span class="card-icon"></span>
+                <p class="card-body">{{run}}-page-body Invented text of the card beside a topic link.</p>
+              </a>
+            </div>
+            <div class="card-topic">
+              <a href="/news/example-topic">Example topic</a>
+            </div>
+            <div class="card-meta">
+              <time class="card-date">{{page_date_6}}</time>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
