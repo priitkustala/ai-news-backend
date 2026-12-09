@@ -67,7 +67,7 @@ export type RedditItem = {
 };
 
 type SourceRef = { id: string; source_type: string };
-type RedditSource = SourceRef & { feed_url: string; default_categories: string[] | null };
+type RedditSource = SourceRef & { feed_url: string; default_categories: string[] | null; ai_only: boolean };
 
 // The id a report entry or a log line names for a source: `reddit` for every Reddit source (R-21).
 export function reportedSourceId(source: SourceRef): string {
@@ -238,7 +238,7 @@ export class RedditSession {
   }
 
   // The posts of the source's listing (the token is requested first, if this run has none yet).
-  async listing(source: RedditSource): Promise<{ posts: RedditPost[]; attempts: number }> {
+  async listing(source: Pick<RedditSource, 'feed_url'>): Promise<{ posts: RedditPost[]; attempts: number }> {
     const { body, attempts } = await this.#get(httpAddress(source.feed_url, 'listing address').toString());
     return { posts: parseListing(body), attempts };
   }

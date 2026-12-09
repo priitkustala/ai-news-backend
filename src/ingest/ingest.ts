@@ -83,7 +83,7 @@ const sqlState = (error: unknown) => {
   return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
 };
 
-type Source = CollectSource & { display_policy: string; default_categories: string[] | null; source_weight: number };
+type Source = CollectSource & { display_policy: string; default_categories: string[] | null; source_weight: number; ai_only: boolean };
 // An item of this run; `reddit` is present on an item of a Reddit source.
 type RunItem = ItemToStore & { reddit?: RedditFields };
 type RunCounts = { fetched?: number; processed?: number; rejected?: RunReport['rejected'] } & Record<string, unknown>;
@@ -258,7 +258,7 @@ export async function ingest(runDate: string, dryRun: boolean, log: (line: strin
   const lockClass = LOCK_CLASS[runner];
   return withClient('DATABASE_URL', async (client) => {
     const sources = (await client.query<Source>(
-      `select id, feed_url, source_type, display_policy, default_categories, source_weight::float8 as source_weight
+      `select id, feed_url, source_type, display_policy, default_categories, source_weight::float8 as source_weight, ai_only
          from app_private.sources where enabled and runner = $1 order by id`, [runner],
     )).rows;
     log(`ingest: run date ${runDate}, runner ${runner}, ${sources.length} enabled sources${dryRun ? ', dry run' : ''}`);

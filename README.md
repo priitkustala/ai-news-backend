@@ -2,6 +2,22 @@
 
 The backend services of ai-news: they collect AI-specific news, process it and serve it to the iPhone app. The iPhone app is not in this repository; it lives in `ai-news-frontend`.
 
+## How to add a source
+
+A source is one row in `config/sources.json`, in the list under the key `sources`; no code changes (priitkustala/ai-news-backend#68). The fields of a row:
+
+- `id`: lower-case letters, digits and hyphens, unique in the list.
+- `name`: the name the app shows.
+- `feed_url`: the address the job fetches.
+- `source_type`: one of the three kinds `feed` (an RSS or Atom feed), `page` (a news page read for its dated posts) and `reddit` (a Reddit community's listing; every post counts as AI news by its kind).
+- `display_policy`: `title-link` (the title and the link) or `feed-summary` (the summary as well).
+- `default_categories`: a list of the categories `releases`, `research`, `policy`, `business` and `other`.
+- `source_weight`: a positive number.
+- `runner` (optional): `cloud` (the scheduled cloud job; the default when absent) or `laptop`.
+- `ai_only` (optional): `true` marks an AI-only source, where every post counts as AI news. `false` or no `ai_only` means a general source, where only titles with an AI keyword count (a `reddit` source is AI-only by its kind, as before). A present value that is not `true` or `false` is refused before any connection.
+
+After the owner merges the pull request with the new row, the owner starts the workflow deploy database by hand in Actions on main: it applies the pending migrations and then loads the list. A new kind of source is code and comes as its own item.
+
 ## Source bugs
 
 With the dry run off, the last step of the ingest workflow, `file source bugs`, runs `node dist/cli.js file-source-bugs` on the run report the step ingest keeps: for each failed source it files one bug in priitkustala/ai-news, on board 1 in Backlog under #27, and files no second one while an open bug of that source exists; a run that failed as a whole files none (priitkustala/ai-news#222). The step needs the GitHub Actions secret `SOURCE_BUG_TOKEN` of this repository, set by the owner: a fine-grained token for the issues and board 1 of priitkustala/ai-news. While it is absent, the step prints the one line `file-source-bugs: skipped: the secret SOURCE_BUG_TOKEN is not set` and files nothing.

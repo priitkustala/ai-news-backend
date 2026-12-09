@@ -151,6 +151,7 @@ test('AC-2 a well-formed file reads unchanged', () => {
     display_policy: 'feed-summary',
     source_weight: 2.5,
     runner: 'laptop',
+    ai_only: false,
   };
   const [source] = fromSourcesFile([given]);
   assert.deepEqual(source, given);
@@ -192,6 +193,7 @@ test('AC-3 config/sources.json reads through the reader with no error', () => {
       runner: entry.runner ?? 'cloud',
       community: entry.community ?? null,
       image_policy: entry.image_policy ?? 'placeholder',
+      ai_only: entry.ai_only ?? false,
     });
   });
 });
@@ -208,6 +210,7 @@ test('AC-3 fixtures/validation-sample/sample.json reads through the reader with 
       display_policy: entry.display_policy ?? 'title-link',
       default_categories: entry.default_categories ?? [],
       source_weight: entry.source_weight ?? 1,
+      ai_only: entry.ai_only ?? false,
       feed: entry.feed.join('\n'),
     });
   });

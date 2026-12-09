@@ -4,11 +4,11 @@
 // other item is not kept. The title is what a headline is about; a summary is absent for
 // many sources (title-link display, feeds without summaries), so matching it would make the
 // rule differ by source. The method that kept an item is stored as `relevance_method`.
-import { AI_KEYWORDS, AI_SOURCE_IDS, FIXTURE_AI_SOURCE_IDS, type Keyword } from './keywords.js';
+import { AI_KEYWORDS, type Keyword } from './keywords.js';
 
 export type RelevanceMethod = 'source' | 'keyword';
 
-export type RelevanceSource = { id: string; source_type: string };
+export type RelevanceSource = { source_type: string; ai_only: boolean };
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -26,11 +26,12 @@ export function matcher(keywords: readonly Keyword[]): (text: string) => boolean
   return (text) => Boolean(sensitive?.test(text) || insensitive?.test(text));
 }
 
-const aiSources = new Set([...AI_SOURCE_IDS, ...FIXTURE_AI_SOURCE_IDS]);
 const matchesAiKeyword = matcher(AI_KEYWORDS);
 
+// A Reddit community is AI-specific by its admission rule (W10 K1); any other source by the
+// field ai_only of its row (priitkustala/ai-news-backend#68).
 export function isAiSource(source: RelevanceSource): boolean {
-  return source.source_type === 'reddit' || aiSources.has(source.id);
+  return source.source_type === 'reddit' || source.ai_only;
 }
 
 // The method that keeps the item, or null when the item is not AI-relevant.

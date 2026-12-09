@@ -21,6 +21,7 @@ const CATEGORIES = new Set(['releases', 'research', 'policy', 'business', 'other
 function rowRule(s) {
   assert.ok(['feed', 'page', 'reddit'].includes(s.source_type), `${s.id}: source_type ${s.source_type}`);
   assert.ok(['title-link', 'feed-summary'].includes(s.display_policy), `${s.id}: display_policy ${s.display_policy}`);
+  assert.ok(!('ai_only' in s) || typeof s.ai_only === 'boolean', `${s.id}: ai_only ${s.ai_only}`);
 }
 
 test('config/sources.json parses and holds a list under the key sources', () => {
@@ -75,6 +76,7 @@ test('the row eu-ai-act-newsletter is as before priitkustala/ai-news-backend#75,
     name: 'EU AI Act Newsletter',
     feed_url: 'https://artificialintelligenceact.substack.com/feed',
     source_type: 'feed',
+    ai_only: true,
     default_categories: ['policy'],
     display_policy: 'feed-summary',
     source_weight: 1,

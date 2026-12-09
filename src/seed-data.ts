@@ -28,6 +28,8 @@ export type SourceRow = {
   display_policy?: 'title-link' | 'feed-summary';
   // The configured source weight (B-07, B-08); the column's default 1 when absent.
   source_weight?: number;
+  // Every post of the source counts as AI news (priitkustala/ai-news-backend#68); false when absent.
+  ai_only?: boolean;
 };
 
 export type ItemRow = {
@@ -144,11 +146,11 @@ const HOSTS: Record<string, string> = {
 function baseSources(ctx: SeedContext): SourceRow[] {
   const feed = (id: string) => `${ctx.fixtures}/feeds/${id}.xml`;
   return [
-    { id: 'openai-news', name: 'OpenAI News', feed_url: feed('openai-news'), default_categories: ['releases'], display_policy: 'feed-summary' },
-    { id: 'federal-register-ai', name: 'US Federal Register', feed_url: feed('federal-register-ai'), default_categories: ['policy'], image_policy: 'licensed', display_policy: 'feed-summary' },
-    { id: 'techcrunch-ai', name: 'TechCrunch AI', feed_url: feed('techcrunch-ai'), default_categories: ['business', 'releases'], display_policy: 'feed-summary' },
-    { id: 'simon-willison', name: "Simon Willison's Weblog", feed_url: feed('simon-willison'), default_categories: ['releases', 'business'], image_policy: 'owner-accepted hotlink', display_policy: 'feed-summary' },
-    { id: 'anthropic-news-mirror', name: 'Anthropic News', feed_url: feed('anthropic-news-mirror'), default_categories: ['releases', 'research'], display_policy: 'title-link' },
+    { id: 'openai-news', name: 'OpenAI News', feed_url: feed('openai-news'), default_categories: ['releases'], display_policy: 'feed-summary', ai_only: true },
+    { id: 'federal-register-ai', name: 'US Federal Register', feed_url: feed('federal-register-ai'), default_categories: ['policy'], image_policy: 'licensed', display_policy: 'feed-summary', ai_only: true },
+    { id: 'techcrunch-ai', name: 'TechCrunch AI', feed_url: feed('techcrunch-ai'), default_categories: ['business', 'releases'], display_policy: 'feed-summary', ai_only: true },
+    { id: 'simon-willison', name: "Simon Willison's Weblog", feed_url: feed('simon-willison'), default_categories: ['releases', 'business'], image_policy: 'owner-accepted hotlink', display_policy: 'feed-summary', ai_only: true },
+    { id: 'anthropic-news-mirror', name: 'Anthropic News', feed_url: feed('anthropic-news-mirror'), default_categories: ['releases', 'research'], display_policy: 'title-link', ai_only: true },
   ];
 }
 
@@ -407,7 +409,7 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
     ],
   }),
   'AC-08': (ctx) => ({
-    sources: [source('arxiv-cs-ai', 'arXiv cs.AI', fixtureFeed(ctx, 'arxiv.xml', { count: String(ARXIV_SEEDED_FOR_DAY) }), { default_categories: ['research'] })],
+    sources: [source('arxiv-cs-ai', 'arXiv cs.AI', fixtureFeed(ctx, 'arxiv.xml', { count: String(ARXIV_SEEDED_FOR_DAY) }), { default_categories: ['research'], ai_only: true })],
     manifest: () => ({
       arxiv_daily_cap: ARXIV_DAILY_CAP_FIXTURE,
       arxiv_day: today(ctx),

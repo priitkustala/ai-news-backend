@@ -64,7 +64,7 @@ const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').
 // The hostile fixtures' source: a general feed source with the fixture sources' configuration
 // of the seed (src/seed-data.ts, source(): feed-summary, no default category, weight 1).
 const hostileSource = (id: string): ProcessSource & { source_weight: number } =>
-  ({ id, source_type: 'feed', display_policy: 'feed-summary', default_categories: [], source_weight: 1 });
+  ({ id, source_type: 'feed', ai_only: false, display_policy: 'feed-summary', default_categories: [], source_weight: 1 });
 
 // A hostile fixture as the item of an RSS feed: its title and summary as the feed's text
 // (escaped, so the parser returns them as written), a link of its own on a fixture host, and

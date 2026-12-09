@@ -23,7 +23,7 @@ import type { Category } from '../process/category-rules.js';
 export const PROCESSING_VERSION = 's-11.1';
 export const SUMMARY_MAX_CHARS = 1000;
 
-export type ProcessSource = { id: string; source_type: string; display_policy: string; default_categories: string[] | null };
+export type ProcessSource = { id: string; source_type: string; display_policy: string; default_categories: string[] | null; ai_only: boolean };
 
 export type ItemToStore = {
   id: string;
