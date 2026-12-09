@@ -29,6 +29,7 @@ export type SampleSource = {
   display_policy: string;
   default_categories: string[];
   source_weight: number;
+  ai_only: boolean;
   feed: string;
 };
 
@@ -109,6 +110,7 @@ export function readSample(file: string = SAMPLE_FILE): Sample {
     display_policy: s.display_policy,
     default_categories: s.default_categories,
     source_weight: s.source_weight,
+    ai_only: s.ai_only,
     feed: (s.feed as string[]).join('\n'),
   }));
   if (sources.length === 0) throw new MeasureError('sample.json: the sample has no source');

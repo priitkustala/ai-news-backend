@@ -5,6 +5,7 @@
       "name": "OpenAI News",
       "feed_url": "https://openai.com/news/rss.xml",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "releases"
       ],
@@ -16,6 +17,7 @@
       "name": "Google DeepMind blog",
       "feed_url": "https://deepmind.google/blog/rss.xml",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "releases",
         "research"
@@ -28,6 +30,7 @@
       "name": "Hugging Face blog",
       "feed_url": "https://huggingface.co/blog/feed.xml",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "releases",
         "business"
@@ -40,6 +43,7 @@
       "name": "Google Research blog",
       "feed_url": "https://research.google/blog/rss/",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "research"
       ],
@@ -51,6 +55,7 @@
       "name": "MIT News AI topic",
       "feed_url": "https://news.mit.edu/rss/topic/artificial-intelligence2",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "research"
       ],
@@ -62,6 +67,7 @@
       "name": "EU AI Act Newsletter",
       "feed_url": "https://artificialintelligenceact.substack.com/feed",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "policy"
       ],
@@ -85,6 +91,7 @@
       "name": "US Federal Register",
       "feed_url": "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bterm%5D=%22artificial+intelligence%22&order=newest",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "policy"
       ],
@@ -96,6 +103,7 @@
       "name": "TechCrunch AI",
       "feed_url": "https://techcrunch.com/category/artificial-intelligence/feed/",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "business",
         "releases"
@@ -119,6 +127,7 @@
       "name": "Simon Willison's Weblog",
       "feed_url": "https://simonwillison.net/tags/ai.atom",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "releases",
         "business"
@@ -131,6 +140,7 @@
       "name": "Anthropic News",
       "feed_url": "https://www.anthropic.com/news",
       "source_type": "page",
+      "ai_only": true,
       "default_categories": [
         "releases",
         "research"
@@ -143,6 +153,7 @@
       "name": "Google AI blog",
       "feed_url": "https://blog.google/innovation-and-ai/technology/ai/rss/",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "releases",
         "research"
@@ -167,6 +178,7 @@
       "name": "MIT Technology Review AI",
       "feed_url": "https://www.technologyreview.com/topic/artificial-intelligence/feed",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "research",
         "business"
@@ -179,6 +191,7 @@
       "name": "Import AI",
       "feed_url": "https://importai.substack.com/feed",
       "source_type": "feed",
+      "ai_only": true,
       "default_categories": [
         "research",
         "policy"

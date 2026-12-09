@@ -24,6 +24,8 @@ export type SourceRecord = {
   runner: Runner;
   community: string | null;
   image_policy: string;
+  // Every post of the source counts as AI news (priitkustala/ai-news-backend#68).
+  ai_only: boolean;
   // The saved feed lines of a sample source; null for the other envelopes.
   feed: string[] | null;
   // The feed address of a sources-file or seed source; null for a sample source.
@@ -59,6 +61,7 @@ export function readSourceRecord(entry: unknown, index: number, envelope: Source
   }
   if (s.source_weight !== undefined && typeof s.source_weight !== 'number') throw new SourceRecordError(`source ${id}: source_weight must be a number`);
   if (s.community !== undefined && s.community !== null && !isText(s.community)) throw new SourceRecordError(`source ${id}: community must be text`);
+  if (s.ai_only !== undefined && typeof s.ai_only !== 'boolean') throw new SourceRecordError(`source ${id}: ai_only must be true or false`);
   return {
     id,
     // The table has no default for name (not null); the id is the name a source without one shows.
@@ -77,6 +80,8 @@ export function readSourceRecord(entry: unknown, index: number, envelope: Source
     community: (s.community as string | null | undefined) ?? null,
     // The table's default image policy (0001 line 35): no image is shown from the source.
     image_policy: (s.image_policy as string | undefined) ?? 'placeholder',
+    // The table's default (0021_source_ai_only.sql): a general source, kept by AI keyword only.
+    ai_only: (s.ai_only as boolean | undefined) ?? false,
     feed: envelope === 'sample' ? [...(s.feed as string[])] : null,
     feed_url: envelope === 'sample' ? null : (s.feed_url as string),
   };

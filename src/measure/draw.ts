@@ -45,6 +45,7 @@ type DrawSource = {
   runner: Runner;
   community: string | null;
   image_policy: string;
+  ai_only: boolean;
 };
 
 export type Dropped = { no_link: number; no_time: number; outside_window: number; repeated: number; over_cap: number; oversized: number };
@@ -111,6 +112,7 @@ export function readSources(file: string): { input: Buffer; sources: DrawSource[
     runner: s.runner,
     community: s.community,
     image_policy: s.image_policy,
+    ai_only: s.ai_only,
   }));
   return { input, sources };
 }
@@ -289,6 +291,7 @@ export async function drawSample(sourcesFile: string, outFolder: string, log: (l
       default_categories: source.default_categories,
       display_policy: source.display_policy,
       source_weight: source.source_weight,
+      ai_only: source.ai_only,
       drawn_from: source.feed_url,
       feed: feedBody(source.name, kept).split('\n'),
     })),

@@ -27,10 +27,10 @@ export async function loadSet(client: Client, set: FixtureSet, windowEnd: Date =
     for (const [index, entry] of set.sources.entries()) {
       const s = readSourceRecord(entry, index, 'seed');
       await client.query(
-        `insert into app_private.sources (id, name, feed_url, source_type, community, default_categories, image_policy, display_policy, source_weight)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        `insert into app_private.sources (id, name, feed_url, source_type, community, default_categories, image_policy, display_policy, source_weight, ai_only)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
         [s.id, s.name, s.feed_url, s.source_type, s.community, s.default_categories,
-          s.image_policy, s.display_policy, s.source_weight],
+          s.image_policy, s.display_policy, s.source_weight, s.ai_only],
       );
     }
     for (const i of set.items) {
