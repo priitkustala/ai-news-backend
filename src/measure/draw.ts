@@ -61,6 +61,22 @@ export type SourceLine = {
 
 type Drawn = { line: SourceLine; kept: FeedEntry[] };
 
+// The kinds and display values a source row may name, as the sources table's checks allow them
+// (db/migrations/0016_page_sources.sql line 7, 0001_exposed_schema.sql line 37).
+const SOURCE_TYPES: readonly string[] = ['feed', 'page', 'reddit'];
+const DISPLAY_POLICIES: readonly string[] = ['title-link', 'feed-summary'];
+
+// The reader of a record only type-checks these two fields, and the database check would refuse
+// a row of another value only when the owner loads the list; this refuses it before any
+// connection, naming the row's id and the field (priitkustala/ai-news-backend#67). An absent
+// value is the reader's default and passes.
+function checkKinds(sources: readonly { id: string; source_type: string; display_policy: string }[]): void {
+  for (const s of sources) {
+    if (!SOURCE_TYPES.includes(s.source_type)) throw new UsageError(`--sources <file>: source ${s.id}: source_type must be feed, page or reddit`);
+    if (!DISPLAY_POLICIES.includes(s.display_policy)) throw new UsageError(`--sources <file>: source ${s.id}: display_policy must be title-link or feed-summary`);
+  }
+}
+
 export function readSources(file: string): { input: Buffer; sources: DrawSource[] } {
   let input: Buffer;
   let raw: unknown;
@@ -83,6 +99,7 @@ export function readSources(file: string): { input: Buffer; sources: DrawSource[
     if (error instanceof SourceRecordError) throw new UsageError(`--sources <file>: ${error.message}`);
     throw error;
   }
+  checkKinds(read);
   const sources = read.map((s): DrawSource => ({
     id: s.id,
     name: s.name,

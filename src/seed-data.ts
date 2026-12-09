@@ -483,6 +483,16 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   '41-AC-03': (ctx) => pageSet(ctx, 'news.html'),
   '41-AC-02': (ctx) => pageSet(ctx, 'news-changed.html'),
   '41-AC-04': (ctx) => pageSet(ctx, 'blocked/news.html'),
+  // A second page source added by one row beside the base sources (priitkustala/ai-news-backend#67).
+  'second-page-source': (ctx) => ({
+    adjust: (set) => {
+      set.sources.push(source('fixture-page-two', 'Fixture Page Two', fixturePage(ctx, 'news-second-source.html'), { source_type: 'page', display_policy: 'title-link' }));
+    },
+    manifest: () => ({
+      page_source_id: 'fixture-page-two',
+      page_titles: ['one', 'two', 'three'].map((word, index) => `${ctx.run}-page-two-${index + 1} synthetic AI model note ${word}`),
+    }),
+  }),
 
   // Repair round 2 of S-03 (Astra round 1 findings on AC-06's Other share; OD-15, B-06).
   'F-S03-1': (ctx, set) => {
