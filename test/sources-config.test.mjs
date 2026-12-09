@@ -21,6 +21,7 @@ const CATEGORIES = new Set(['releases', 'research', 'policy', 'business', 'other
 function rowRule(s) {
   assert.ok(['feed', 'page', 'reddit'].includes(s.source_type), `${s.id}: source_type ${s.source_type}`);
   assert.ok(['title-link', 'feed-summary'].includes(s.display_policy), `${s.id}: display_policy ${s.display_policy}`);
+  assert.ok(!('ai_only' in s) || typeof s.ai_only === 'boolean', `${s.id}: ai_only ${s.ai_only}`);
 }
 
 test('config/sources.json parses and holds a list under the key sources', () => {
