@@ -38,20 +38,37 @@ const SOURCES_FILE_ID = /^[a-z0-9][a-z0-9-]*$/;
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
-export function readSourceRecord(entry: unknown, index: number, envelope: SourceEnvelope): SourceRecord {
-  const s = (entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : {}) as Record<string, unknown>;
+type Fields = Record<string, unknown>;
+
+// A record that is not an object reads as one with no field, so its id is refused first.
+const asFields = (entry: unknown): Fields =>
+  (entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : {}) as Fields;
+
+// The id by envelope: a sources-file id is a slug, the other envelopes need any text.
+function readId(s: Fields, index: number, envelope: SourceEnvelope): string {
   const n = index + 1;
   if (envelope === 'sources-file') {
     if (!isText(s.id) || !SOURCES_FILE_ID.test(s.id)) throw new SourceRecordError(`source ${n} needs an id of lower-case letters, digits and hyphens`);
   } else if (!isText(s.id) || s.id === '') {
     throw new SourceRecordError(`source ${n} has no id`);
   }
-  const id = s.id;
+  return s.id;
+}
+
+// The feed by envelope: a sample source has saved feed lines, the others a feed_url.
+function readFeed(s: Fields, id: string, envelope: SourceEnvelope): Pick<SourceRecord, 'feed' | 'feed_url'> {
   if (envelope === 'sample') {
     if (!Array.isArray(s.feed) || !s.feed.every(isText)) throw new SourceRecordError(`source ${id} has no saved feed`);
-  } else if (!isText(s.feed_url) || s.feed_url === '') {
+    return { feed: [...(s.feed as string[])], feed_url: null };
+  }
+  if (!isText(s.feed_url) || s.feed_url === '') {
     throw new SourceRecordError(`source ${id} has no feed_url`);
   }
+  return { feed: null, feed_url: s.feed_url as string };
+}
+
+// The optional fields of text: the runner, the four text fields and the list of categories.
+function checkTextFields(s: Fields, id: string): void {
   if (s.runner !== undefined && !isRunner(s.runner)) throw new SourceRecordError(`source ${id} has a runner other than ${RUNNERS.join(' or ')}`);
   for (const field of ['name', 'source_type', 'display_policy', 'image_policy'] as const) {
     if (s[field] !== undefined && !isText(s[field])) throw new SourceRecordError(`source ${id}: ${field} must be text`);
@@ -59,9 +76,21 @@ export function readSourceRecord(entry: unknown, index: number, envelope: Source
   if (s.default_categories !== undefined && !(Array.isArray(s.default_categories) && s.default_categories.every(isText))) {
     throw new SourceRecordError(`source ${id}: default_categories must be a list of text`);
   }
+}
+
+// The other optional fields: the weight, the nullable community and the AI-only flag.
+function checkValueFields(s: Fields, id: string): void {
   if (s.source_weight !== undefined && typeof s.source_weight !== 'number') throw new SourceRecordError(`source ${id}: source_weight must be a number`);
   if (s.community !== undefined && s.community !== null && !isText(s.community)) throw new SourceRecordError(`source ${id}: community must be text`);
   if (s.ai_only !== undefined && typeof s.ai_only !== 'boolean') throw new SourceRecordError(`source ${id}: ai_only must be true or false`);
+}
+
+export function readSourceRecord(entry: unknown, index: number, envelope: SourceEnvelope): SourceRecord {
+  const s = asFields(entry);
+  const id = readId(s, index, envelope);
+  const feed = readFeed(s, id, envelope);
+  checkTextFields(s, id);
+  checkValueFields(s, id);
   return {
     id,
     // The table has no default for name (not null); the id is the name a source without one shows.
@@ -82,8 +111,7 @@ export function readSourceRecord(entry: unknown, index: number, envelope: Source
     image_policy: (s.image_policy as string | undefined) ?? 'placeholder',
     // The table's default (0021_source_ai_only.sql): a general source, kept by AI keyword only.
     ai_only: (s.ai_only as boolean | undefined) ?? false,
-    feed: envelope === 'sample' ? [...(s.feed as string[])] : null,
-    feed_url: envelope === 'sample' ? null : (s.feed_url as string),
+    ...feed,
   };
 }
 

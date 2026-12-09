@@ -14,7 +14,7 @@ A source is one row in `config/sources.json`, in the list under the key `sources
 - `default_categories`: a list of the categories `releases`, `research`, `policy`, `business` and `other`.
 - `source_weight`: a positive number.
 - `runner` (optional): `cloud` (the scheduled cloud job; the default when absent) or `laptop`.
-- `ai_only` (optional): `true` when every post of the source counts as AI news; absent, only titles with an AI keyword count. Any other value is refused before any connection.
+- `ai_only` (optional): `true` marks an AI-only source, where every post counts as AI news. `false` or no `ai_only` means a general source, where only titles with an AI keyword count (a `reddit` source is AI-only by its kind, as before). A present value that is not `true` or `false` is refused before any connection.
 
 After the owner merges the pull request with the new row, the owner starts the workflow deploy database by hand in Actions on main: it applies the pending migrations and then loads the list. A new kind of source is code and comes as its own item.
 
