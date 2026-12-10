@@ -5,7 +5,7 @@
 // is refused with exit 2 before any connection and changes nothing.
 // Given the base seed with the 40g set, when seed-sources loads config/sources.json, then it reports
 // 17 ids with both laptop ids; when it loads the same list on the fixture feed server, then a cloud
-// dry run requests the 14 other ids and a laptop dry run exactly the two; when it loads a copy with
+// dry run requests the 15 other ids and a laptop dry run exactly the two; when it loads a copy with
 // "runner": "elsewhere" on one entry, then it exits 2 naming the runner and the selection is unchanged.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -42,12 +42,12 @@ test(
       const loaded = runBackend(['seed-sources', file]);
       expect(loaded.exitCode, `prerequisite: seed-sources of the fixture list exits 0: ${loaded.stderr}`).toBe(0);
 
-      // Then: the cloud dry run selects the 14 rows not marked laptop, the laptop dry run exactly the two
+      // Then: the cloud dry run selects the 15 rows not marked laptop, the laptop dry run exactly the two
       const cloudIds = sources.map((s) => s.id).filter((id) => !LAPTOP_SOURCE_IDS.includes(id)).sort();
-      expect(cloudIds, 'prerequisite: 14 rows are not laptop rows').toHaveLength(14);
+      expect(cloudIds, 'prerequisite: 15 rows are not laptop rows').toHaveLength(15);
       const cloud = ingest(runDateToday(), { dryRun: true });
       expect(cloud.exitCode, `the cloud dry run exits 0: ${cloud.stderr}`).toBe(0);
-      expect(requested(cloud), 'the cloud dry run requests the 14 cloud sources').toEqual(cloudIds);
+      expect(requested(cloud), 'the cloud dry run requests the 15 cloud sources').toEqual(cloudIds);
       const laptop = ingest(runDateToday(), { dryRun: true, runner: 'laptop' });
       expect(laptop.exitCode, `the laptop dry run exits 0: ${laptop.stderr}`).toBe(0);
       expect(requested(laptop), 'the laptop dry run requests exactly the two laptop sources').toEqual([...LAPTOP_SOURCE_IDS].sort());

@@ -4,7 +4,7 @@
 // row; one lock per run date and runner, so neither start is held by the other. The owner reads
 // the run table through the data interface, where only cloud rows are visible (AC-5).
 // Given the committed list on the fixture feed server, when ingest D runs and then ingest D
-// --runner laptop, then the first completes with the 14 cloud ids requested and its row has runner
+// --runner laptop, then the first completes with the 15 cloud ids requested and its row has runner
 // cloud, the second completes as a run of its own with exactly the two laptop ids requested,
 // neither reports another start running, and the cloud form started again returns the completed
 // cloud run with nothing fetched (and the laptop form its own completed run of that date).
@@ -42,10 +42,10 @@ test(
       // When: the cloud form runs
       const cloud = ingest(date);
 
-      // Then: completed, the 14 cloud ids requested and neither laptop id
+      // Then: completed, the 15 cloud ids requested and neither laptop id
       expect(cloud.exitCode, `the cloud run exits 0: ${cloud.stderr}`).toBe(0);
       expect(cloud.report?.status, 'the cloud run completes').toBe('completed');
-      expect(requested(cloud), 'the cloud run requests the 14 cloud sources').toEqual(cloudIds);
+      expect(requested(cloud), 'the cloud run requests the 15 cloud sources').toEqual(cloudIds);
       expect(cloud.log, 'the cloud start reports no other start').not.toContain('another start');
 
       // When: the laptop form runs on the same date

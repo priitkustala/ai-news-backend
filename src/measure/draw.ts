@@ -63,8 +63,8 @@ export type SourceLine = {
 type Drawn = { line: SourceLine; kept: FeedEntry[] };
 
 // The kinds and display values a source row may name, as the sources table's checks allow them
-// (db/migrations/0016_page_sources.sql line 7, 0001_exposed_schema.sql line 37).
-const SOURCE_TYPES: readonly string[] = ['feed', 'page', 'reddit'];
+// (db/migrations/0022_hackernews_source_kind.sql, 0001_exposed_schema.sql line 37).
+const SOURCE_TYPES: readonly string[] = ['feed', 'page', 'reddit', 'hackernews'];
 const DISPLAY_POLICIES: readonly string[] = ['title-link', 'feed-summary'];
 
 // The reader of a record only type-checks these two fields, and the database check would refuse
@@ -73,7 +73,7 @@ const DISPLAY_POLICIES: readonly string[] = ['title-link', 'feed-summary'];
 // value is the reader's default and passes.
 function checkKinds(sources: readonly { id: string; source_type: string; display_policy: string }[]): void {
   for (const s of sources) {
-    if (!SOURCE_TYPES.includes(s.source_type)) throw new UsageError(`--sources <file>: source ${s.id}: source_type must be feed, page or reddit`);
+    if (!SOURCE_TYPES.includes(s.source_type)) throw new UsageError(`--sources <file>: source ${s.id}: source_type must be feed, page, reddit or hackernews`);
     if (!DISPLAY_POLICIES.includes(s.display_policy)) throw new UsageError(`--sources <file>: source ${s.id}: display_policy must be title-link or feed-summary`);
   }
 }
