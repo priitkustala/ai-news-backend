@@ -39,7 +39,8 @@ The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<ru
 2. Make a throwaway GnuPG home in that folder, import the private key into it (paste it from the owner password manager straight into the import, then press Ctrl+D; never into a file), and decrypt the backup into `database-dump.sql`:
 
    ```
-   mkdir -m 700 gnupg
+   mkdir gnupg
+   chmod 700 gnupg
    gpg --homedir ./gnupg --import
    gpg --homedir ./gnupg --output database-dump.sql --decrypt database-dump-<run id>.gpg
    ```
