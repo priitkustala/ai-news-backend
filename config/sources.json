@@ -199,6 +199,17 @@
       "display_policy": "feed-summary",
       "source_weight": 1,
       "runner": "laptop"
+    },
+    {
+      "id": "hacker-news",
+      "name": "Hacker News",
+      "feed_url": "https://hacker-news.firebaseio.com/v0/topstories.json",
+      "source_type": "hackernews",
+      "default_categories": [
+        "other"
+      ],
+      "display_policy": "feed-summary",
+      "source_weight": 1
     }
   ]
 }

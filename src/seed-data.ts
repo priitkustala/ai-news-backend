@@ -21,7 +21,7 @@ export type SourceRow = {
   id: string;
   name: string;
   feed_url: string;
-  source_type?: 'feed' | 'reddit' | 'page';
+  source_type?: 'feed' | 'reddit' | 'page' | 'hackernews';
   community?: string | null;
   default_categories?: Category[];
   image_policy?: 'licensed' | 'owner-accepted hotlink' | 'placeholder';
@@ -225,6 +225,12 @@ function fixturePage(ctx: SeedContext, name: string): string {
   return `${ctx.fixtures}/pages/${name}?${query}`;
 }
 
+// The top-stories list of the fixture Hacker News API (priitkustala/ai-news-backend#70); `set` is top,
+// item500 or shared. The run marker is in the path: an item address beside the list carries no query.
+function fixtureHackerNews(ctx: SeedContext, set: string): string {
+  return `${ctx.fixtures}/hackernews/${set}/${ctx.run}/v0/topstories.json`;
+}
+
 function failing(ctx: SeedContext, status: number, id: string): string {
   return `${ctx.fixtures}/status/${status}/${id}`;
 }
@@ -268,6 +274,41 @@ function od41(ctx: SeedContext, owner: 'reddit' | 'feed'): Extra {
     sources: [reddit, feed],
     items: [{ ...stored, id: itemId(url), canonical_url: url }],
     manifest: () => ({ shared_url: url, feed_source: feed.name, feed_title: feedTitle }),
+  };
+}
+
+// The sets of priitkustala/ai-news-backend#70: beside the base sources, the source fixture-hacker-news
+// (kind hackernews, name Hacker News) reading the list at `list` and, with `lobsters`, the feed source
+// fixture-lobsters-shaped at that address (fixtures/feeds/lobsters-shaped.xml, a Lobsters tag feed's
+// shape, whose one item links to the external address of the fixture Reddit post); `extra` adds sources.
+function hackerNewsSet(ctx: SeedContext, list: string, lobsters: string | null, extra: SourceRow[] = []): Extra {
+  const hackerNews = source('fixture-hacker-news', 'Hacker News', list, { source_type: 'hackernews' });
+  const feeds = lobsters === null ? [] : [source('fixture-lobsters-shaped', 'Lobsters-shaped fixture feed', lobsters)];
+  return {
+    sources: [hackerNews, ...feeds, ...extra],
+    manifest: () => ({
+      hn_source_id: hackerNews.id,
+      hn_list: list,
+      lobsters_source_id: feeds.length > 0 ? feeds[0].id : null,
+      shared_url: `https://external.example.com/ai-news-fixture/${ctx.run}-reddit-admitted`,
+    }),
+  };
+}
+
+// 70-AC-1 runs the digest step after the ingest, and every other item it would find pending links to a
+// real host (the base seed's items and the entries the base feeds deliver), whose page no test reads. So
+// each of them is stored with a fixture digest: the base items, and the base feeds' entries as stored
+// rows of their sources, published two hours ago (an ingest never changes a stored digest,
+// src/ingest/ingest.ts); the digest step then finds only the set's Hacker News stories pending.
+function digestsStored(ctx: SeedContext): (set: FixtureSet) => void {
+  return (set) => {
+    for (const entry of BASE_FEED_ENTRIES) {
+      const host = new URL(entry.link).host;
+      const owner = set.sources.find((s) => HOSTS[s.id] !== undefined && new URL(HOSTS[s.id]).host === host);
+      if (!owner) throw new Error(`No base source owns the base feed entry ${entry.link}.`);
+      set.items.push({ ...item(owner, 'base-feed-entry', entry.title, 'releases', ago(ctx, 2 * HOUR)), id: itemId(entry.link), canonical_url: entry.link });
+    }
+    for (const row of set.items) row.digest = 'Synthetic stored digest of a fixture item.';
   };
 }
 
@@ -495,6 +536,18 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
       page_titles: ['one', 'two', 'three'].map((word, index) => `${ctx.run}-page-two-${index + 1} synthetic AI model note ${word}`),
     }),
   }),
+
+  // The Hacker News reader (priitkustala/ai-news-backend#70): the fixture API's list as top, answering 403
+  // or 429 (AC-2a, AC-2b), with item 1001 answering 500 (AC-2d), or with item 1001 at the Reddit post's
+  // external address three hours earlier (AC-4, beside the Reddit source and listing of od41); the
+  // Lobsters-shaped feed beside it from AC-2 on, answering 503 in AC-2c.
+  '70-AC-1': (ctx) => ({ ...hackerNewsSet(ctx, fixtureHackerNews(ctx, 'top'), null), adjust: digestsStored(ctx) }),
+  '70-AC-2a': (ctx) => hackerNewsSet(ctx, failing(ctx, 403, 'fixture-hacker-news'), fixtureFeed(ctx, 'lobsters-shaped.xml')),
+  '70-AC-2b': (ctx) => hackerNewsSet(ctx, failing(ctx, 429, 'fixture-hacker-news'), fixtureFeed(ctx, 'lobsters-shaped.xml')),
+  '70-AC-2c': (ctx) => hackerNewsSet(ctx, fixtureHackerNews(ctx, 'top'), failing(ctx, 503, 'fixture-lobsters-shaped')),
+  '70-AC-2d': (ctx) => hackerNewsSet(ctx, fixtureHackerNews(ctx, 'item500'), fixtureFeed(ctx, 'lobsters-shaped.xml')),
+  '70-AC-3': (ctx) => hackerNewsSet(ctx, fixtureHackerNews(ctx, 'top'), fixtureFeed(ctx, 'lobsters-shaped.xml')),
+  '70-AC-4': (ctx) => hackerNewsSet(ctx, fixtureHackerNews(ctx, 'shared'), fixtureFeed(ctx, 'lobsters-shaped.xml'), [redditSource(ctx, 'artificial')]),
 
   // Repair round 2 of S-03 (Astra round 1 findings on AC-06's Other share; OD-15, B-06).
   'F-S03-1': (ctx, set) => {

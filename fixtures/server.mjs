@@ -30,6 +30,17 @@
 // milliseconds, nocontent answers 200 in the vendor's form with content null, and http429 answers
 // 429 with the stub error body. The mode len599thenvalid (priitkustala/ai-news#218) answers the reply
 // of len599 to the first call under a key and the valid reply to every later call under it.
+// The Hacker News API stand-in (priitkustala/ai-news-backend#70) answers
+// /hackernews/SET/RUN/v0/topstories.json with the 35 ids 1001 to 1035 and
+// /hackernews/SET/RUN/v0/item/ID.json with an item generated from the path (the run marker is in
+// the path, because an item address beside the list carries no query): among the first 30, four
+// stories with a link and an AI word, stories with a link and no AI word, an Ask HN without a link,
+// a job, a deleted and a dead item; 1031 to 1035 stories with a link and an AI word. Each title
+// starts with RUN-hn-ID, each link is the synthetic article page /digest-pages/long/RUN-hn-ID.html,
+// and time is the request time minus ID - 1000 minutes. SET top is that layout, item500 answers 500
+// for the item 1001, and shared gives the item 1001 the external address of the fixture Reddit post,
+// three hours earlier. GET /requests also answers details: per logged request its path, user-agent
+// and whether a cookie header came.
 // Node 22's built-in modules only.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -42,6 +53,7 @@ const PORT = Number(process.env.FIXTURE_PORT ?? 8081);
 const OVERSIZED_BYTES = 3 * 1024 * 1024;
 const REQUEST_LOG_LIMIT = 2000;
 const requestLog = [];
+const requestDetails = [];
 // A 1x1 PNG, for the image addresses of the seeded items.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -239,6 +251,34 @@ function redditListing({ run, at }, community, omit) {
   return JSON.stringify({ kind: 'Listing', data: { after: null, before: null, children } });
 }
 
+// The Hacker News API stand-in (priitkustala/ai-news-backend#70): the list and one item of SET for RUN.
+const HN_IDS = Array.from({ length: 35 }, (_, n) => 1001 + n);
+const HN_AI_WORDS = {
+  1001: 'synthetic AI model for tide charts',
+  1002: 'synthetic LLM notes from a tram depot',
+  1003: 'synthetic machine learning study of bird songs',
+  1004: 'synthetic neural network for library shelves',
+};
+
+function hackerNewsWords(id) {
+  if (HN_AI_WORDS[id]) return HN_AI_WORDS[id];
+  if (id > 1030) return 'synthetic AI story beyond the top thirty';
+  return 'synthetic note about a quiet harbour';
+}
+
+function hackerNewsItem(set, run, id, origin) {
+  if (!HN_IDS.includes(id)) return null;
+  const shared = set === 'shared' && id === 1001;
+  const time = Math.floor(Date.now() / 1000) - (id - 1000) * 60 - (shared ? 3 * 3600 : 0);
+  const prefix = `${run}-hn-${id}`;
+  const url = shared ? `https://external.example.com/ai-news-fixture/${run}-reddit-admitted` : `${origin}/digest-pages/long/${prefix}.html`;
+  if (id === 1007) return { id, type: 'story', time, title: `${prefix} Ask HN: which AI tools does a fictional team use`, text: 'A synthetic question.' };
+  if (id === 1008) return { id, type: 'job', time, title: `${prefix} a fictional lab hires AI engineers`, url };
+  if (id === 1009) return { id, type: 'story', time, deleted: true };
+  if (id === 1010) return { id, type: 'story', time, title: `${prefix} synthetic AI story that is dead`, url, dead: true };
+  return { id, type: 'story', time, title: `${prefix} ${hackerNewsWords(id)}`, url };
+}
+
 function redditRemoved(ids) {
   const children = ids.filter((id) => /^t3_[A-Za-z0-9_-]{1,80}$/.test(id)).map((name) => ({
     kind: 't3',
@@ -289,12 +329,15 @@ function redirect(request, response, url, { run, origin }, status, hops, id) {
   response.end(`fixture redirect ${status}\n`);
 }
 
-// The in-memory log of GET /requests (/requests and /health left out) and, with
-// FIXTURE_LOG_REQUESTS=1, the request line on standard output for every request.
+// The in-memory log of GET /requests (/requests and /health left out), the paths and their details
+// (priitkustala/ai-news-backend#70), and, with FIXTURE_LOG_REQUESTS=1, the request line on standard
+// output for every request.
 function logRequest(request, url) {
   if (url.pathname !== '/requests' && url.pathname !== '/health') {
     requestLog.push(url.pathname + url.search);
+    requestDetails.push({ path: url.pathname + url.search, user_agent: request.headers['user-agent'] ?? null, cookie: request.headers.cookie !== undefined });
     if (requestLog.length > REQUEST_LOG_LIMIT) requestLog.splice(0, requestLog.length - REQUEST_LOG_LIMIT);
+    if (requestDetails.length > REQUEST_LOG_LIMIT) requestDetails.splice(0, requestDetails.length - REQUEST_LOG_LIMIT);
   }
   if (process.env.FIXTURE_LOG_REQUESTS === '1') process.stdout.write(`request ${new Date().toISOString()} ${request.method} ${url.pathname}\n`);
 }
@@ -338,7 +381,7 @@ const routes = [
     response.on('close', () => clearTimeout(late));
   }),
   route(READ, /^\/health$/, (request, response) => send(response, 200, 'text/plain', 'ok\n')),
-  route(READ, /^\/requests$/, (request, response) => send(response, 200, 'application/json', JSON.stringify({ requests: requestLog }))),
+  route(READ, /^\/requests$/, (request, response) => send(response, 200, 'application/json', JSON.stringify({ requests: requestLog, details: requestDetails }))),
   route(READ, /^\/redirect\/(\d{3})\/([1-9])\/([A-Za-z0-9-]+)$/, (request, response, url, p, match) =>
     redirect(request, response, url, p, Number(match[1]), Number(match[2]), match[3])),
   route(READ, /^\/status\/(\d{3})\/[A-Za-z0-9-]+$/, (request, response, url, p, match) =>
@@ -368,6 +411,13 @@ const routes = [
   route(READ, /^\/reddit\/r\/([A-Za-z0-9_-]+)\/new\.json$/, (request, response, url, p, match) => {
     if (!hasBearer(request)) return send(response, 401, 'application/json', JSON.stringify({ error: 'unauthorized' }));
     return send(response, 200, 'application/json', redditListing(p, match[1], url.searchParams.get('omit')));
+  }),
+  route(READ, /^\/hackernews\/(top|item500|shared)\/([A-Za-z0-9-]{1,64})\/v0\/topstories\.json$/, (request, response) =>
+    send(response, 200, 'application/json', JSON.stringify(HN_IDS))),
+  route(READ, /^\/hackernews\/(top|item500|shared)\/([A-Za-z0-9-]{1,64})\/v0\/item\/(\d{1,9})\.json$/, (request, response, url, p, match) => {
+    const id = Number(match[3]);
+    if (match[1] === 'item500' && id === 1001) return send(response, 500, 'text/plain', 'fixture status 500\n');
+    return send(response, 200, 'application/json', JSON.stringify(hackerNewsItem(match[1], match[2], id, p.origin)));
   }),
   route(READ, /^\/images\/(?:licensed|fail)\.png$/, (request, response) => send(response, 200, 'image/png', PNG)),
   route(READ, /^\/articles\/article\.html$/, (request, response, url, p) =>
