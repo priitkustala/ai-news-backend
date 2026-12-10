@@ -390,6 +390,7 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   'AC-03e': (ctx) => ({ sources: [source('fixture-offsite', 'Fixture feed linking off the feed list', fixtureFeed(ctx, 'offsite.xml'))] }),
   'AC-04': (ctx) => ({ sources: [source('fixture-general', 'Fixture general news feed', fixtureFeed(ctx, 'general.xml'))] }),
   '220-AC-2a': (ctx) => ({ sources: [source('github-blog', 'GitHub blog', fixtureFeed(ctx, 'general.xml'))] }),
+  '71-AC-1': lobstersSet,
   'AC-05': (ctx) => ({ sources: [source('fixture-categories', 'Fixture feed for the category rules', fixtureFeed(ctx, 'categories.xml'))] }),
   'AC-06': (ctx, set) => {
     // The 7-day window of OD-15 holds 10 representative items, 4 of them in Other; the base
@@ -946,6 +947,28 @@ const DIGEST_WORDS = [
   'tax helper', 'rail study', 'water model', 'school planner', 'sports study', 'film editor', 'stock counter',
 ];
 type DigestOptions = { nullSummary?: number[]; attempts?: Record<number, number>; reddit?: boolean };
+
+// 71-AC-1 (priitkustala/ai-news-backend#71): the source row lobsters-ai on its fixture feed of five stories
+// (the three first hold an AI keyword in the title, the last two none), with the items of the base seed
+// removed so that the digest has only the ingested items before it. The titles follow the file
+// fixtures/feeds/lobsters-ai.xml, {{run}} being the run marker.
+const LOBSTERS_TITLES = [
+  'an invented lab shares a new machine learning model for tram logs',
+  'an invented team tests an LLM for library catalogues',
+  'a made-up startup builds an AI helper for garden notes',
+  'an invented club reviews a quiet week of garden tools',
+  'a made-up town opens a new reading room for tram fans',
+];
+
+function lobstersSet(ctx: SeedContext): Extra {
+  const lobsters = source('fixture-lobsters-ai', 'Lobsters', fixtureFeed(ctx, 'lobsters-ai.xml'),
+    { source_type: 'feed', ai_only: true, default_categories: ['other'], source_weight: 1 });
+  return {
+    sources: [lobsters],
+    adjust: (set) => { set.items = []; },
+    manifest: () => ({ source_id: lobsters.id, titles: LOBSTERS_TITLES.map((title, index) => `${ctx.run}-${index + 1} ${title}`) }),
+  };
+}
 
 function digestSet(ctx: SeedContext, kinds: string[], options: DigestOptions = {}): Extra {
   const digestSource = options.reddit

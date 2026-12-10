@@ -62,6 +62,7 @@ const AI_ONLY = [
   'google-research-blog',
   'huggingface-blog',
   'import-ai',
+  'lobsters-ai',
   'mit-news-ai',
   'mit-technology-review-ai',
   'openai-news',
@@ -69,16 +70,16 @@ const AI_ONLY = [
   'techcrunch-ai',
 ];
 
-test('backend#68 AC-1: the 16 rows give source for exactly the 13 AI-only ids and null for the 3 general ones', () => {
+test('backend#68 AC-1: the 17 rows give source for exactly the 14 AI-only ids and null for the 3 general ones', () => {
   const { sources } = read();
-  assert.equal(sources.length, 16);
+  assert.equal(sources.length, 17);
   let bySource = 0;
   for (const row of sources) {
     const method = relevance(row, NO_KEYWORD);
     assert.equal(method, AI_ONLY.includes(row.id) ? 'source' : null, `${row.id}: ${method}`);
     if (method === 'source') bySource += 1;
   }
-  assert.equal(bySource, 13);
+  assert.equal(bySource, 14);
 });
 
 test('backend#68 AC-2: one more row with ai_only true is AI-only with no code change', () => {
@@ -102,7 +103,7 @@ test('backend#68 AC-2: one more row with ai_only true is AI-only with no code ch
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  assert.equal(sources.length, 17);
+  assert.equal(sources.length, 18);
   const example = sources.find((s) => s.id === 'example-ai-feed');
   assert.ok(example, 'example-ai-feed is read');
   assert.equal(example.ai_only, true);

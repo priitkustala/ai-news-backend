@@ -179,7 +179,7 @@ test('AC-3 config/sources.json reads through the reader with no error', () => {
   const file = path.join(root, 'config', 'sources.json');
   const given = JSON.parse(fs.readFileSync(file, 'utf8')).sources;
   const { sources } = readSources(file);
-  assert.equal(sources.length, 16);
+  assert.equal(sources.length, 17);
   sources.forEach((source, index) => {
     const entry = given[index];
     assert.deepEqual(source, {

@@ -61,12 +61,12 @@ for (const [id, [feedUrl, categories]] of Object.entries(CHANGED)) {
 // back marked for the laptop runner; no other row carries a runner (absent means cloud).
 const LAPTOP = ['eu-ai-act-newsletter', 'import-ai'];
 
-test('eu-ai-act-newsletter and import-ai are rows marked laptop, the other 14 carry no runner (priitkustala/ai-news-backend#86)', () => {
+test('eu-ai-act-newsletter and import-ai are rows marked laptop, the other 15 carry no runner (priitkustala/ai-news-backend#86)', () => {
   const { sources } = read();
-  assert.equal(sources.length, 16);
+  assert.equal(sources.length, 17);
   for (const id of LAPTOP) assert.equal(sources.find((s) => s.id === id)?.runner, 'laptop', `${id} is a row marked laptop`);
   const others = sources.filter((s) => !LAPTOP.includes(s.id));
-  assert.equal(others.length, 14);
+  assert.equal(others.length, 15);
   for (const s of others) assert.ok(!('runner' in s), `${s.id} carries no runner`);
 });
 

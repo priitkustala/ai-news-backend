@@ -1,11 +1,11 @@
 // 86-AC-02a (scenario, @surface-job, project api): priitkustala/ai-news-backend#86 (LI-1), criterion AC-2.
-// seed-sources writes each entry's runner mark (absent: cloud); the committed list holds 16 rows, of
+// seed-sources writes each entry's runner mark (absent: cloud); the committed list holds 17 rows, of
 // which eu-ai-act-newsletter and import-ai are marked laptop. The rows are read through the job's
 // own selection: a dry run selects the sources of its runner. A file with any other runner value
 // is refused with exit 2 before any connection and changes nothing.
 // Given the base seed with the 40g set, when seed-sources loads config/sources.json, then it reports
-// 16 ids with both laptop ids; when it loads the same list on the fixture feed server, then a cloud
-// dry run requests the 14 other ids and a laptop dry run exactly the two; when it loads a copy with
+// 17 ids with both laptop ids; when it loads the same list on the fixture feed server, then a cloud
+// dry run requests the 15 other ids and a laptop dry run exactly the two; when it loads a copy with
 // "runner": "elsewhere" on one entry, then it exits 2 naming the runner and the selection is unchanged.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,10 +31,10 @@ test(
       // When: seed-sources loads the committed list
       const committed = runBackend(['seed-sources', path.join(repositoryRoot(), 'config', 'sources.json')]);
 
-      // Then: 16 rows, both laptop ids among them
+      // Then: 17 rows, both laptop ids among them
       expect(committed.exitCode, `seed-sources exits 0: ${committed.stderr}`).toBe(0);
       const output = lastJsonObject(committed.stdout);
-      expect(output?.count, 'the committed list has 16 rows').toBe(16);
+      expect(output?.count, 'the committed list has 17 rows').toBe(17);
       for (const id of LAPTOP_SOURCE_IDS) expect(output?.sources as string[], `${id} is a row`).toContain(id);
 
       // When: seed-sources loads the same list on the fixture feed server
@@ -42,12 +42,12 @@ test(
       const loaded = runBackend(['seed-sources', file]);
       expect(loaded.exitCode, `prerequisite: seed-sources of the fixture list exits 0: ${loaded.stderr}`).toBe(0);
 
-      // Then: the cloud dry run selects the 14 rows not marked laptop, the laptop dry run exactly the two
+      // Then: the cloud dry run selects the 15 rows not marked laptop, the laptop dry run exactly the two
       const cloudIds = sources.map((s) => s.id).filter((id) => !LAPTOP_SOURCE_IDS.includes(id)).sort();
-      expect(cloudIds, 'prerequisite: 14 rows are not laptop rows').toHaveLength(14);
+      expect(cloudIds, 'prerequisite: 15 rows are not laptop rows').toHaveLength(15);
       const cloud = ingest(runDateToday(), { dryRun: true });
       expect(cloud.exitCode, `the cloud dry run exits 0: ${cloud.stderr}`).toBe(0);
-      expect(requested(cloud), 'the cloud dry run requests the 14 cloud sources').toEqual(cloudIds);
+      expect(requested(cloud), 'the cloud dry run requests the 15 cloud sources').toEqual(cloudIds);
       const laptop = ingest(runDateToday(), { dryRun: true, runner: 'laptop' });
       expect(laptop.exitCode, `the laptop dry run exits 0: ${laptop.stderr}`).toBe(0);
       expect(requested(laptop), 'the laptop dry run requests exactly the two laptop sources').toEqual([...LAPTOP_SOURCE_IDS].sort());

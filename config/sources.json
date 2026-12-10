@@ -199,6 +199,18 @@
       "display_policy": "feed-summary",
       "source_weight": 1,
       "runner": "laptop"
+    },
+    {
+      "id": "lobsters-ai",
+      "name": "Lobsters",
+      "feed_url": "https://lobste.rs/t/ai.rss",
+      "source_type": "feed",
+      "ai_only": true,
+      "default_categories": [
+        "other"
+      ],
+      "display_policy": "feed-summary",
+      "source_weight": 1
     }
   ]
 }
