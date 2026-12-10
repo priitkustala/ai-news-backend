@@ -35,7 +35,7 @@ test(
       }
       const loaded = runBackend(['seed-sources', file]);
       expect(loaded.exitCode, `prerequisite: seed-sources exits 0: ${loaded.stderr}`).toBe(0);
-      expect(lastJsonObject(loaded.stdout)?.count, 'prerequisite: 16 sources').toBe(16);
+      expect(lastJsonObject(loaded.stdout)?.count, 'prerequisite: 17 sources').toBe(17);
       const cloudIds = sources.map((s) => s.id).filter((id) => !LAPTOP_SOURCE_IDS.includes(id)).sort();
       const date = runDateToday();
 
