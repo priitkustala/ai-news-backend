@@ -6,6 +6,7 @@ import { loadLocalEnv, UsageError } from './env.js';
 import { PERSONAS } from './auth.js';
 import { MeasureError } from './measure/sample.js';
 import { COMMANDS, log } from './commands.js';
+import { SchemaBehindError } from './ingest/schema-behind.js';
 
 const USAGE = `Usage: node dist/cli.js <command> [arguments]
 
@@ -42,6 +43,7 @@ Set-up of the local test environment:
 Exit status: 0 done; 1 failed (for ingest: the run could not finish its writes; for measure: the sample cannot be measured;
 for draw-sample: no source has an item inside the window); 2 usage;
 3 ingest: the run is persisted as reported, but a read for the report failed after the commit.
+4 ingest and digest: the database is behind the code (SQLSTATE 42703, 42P01 or 42883): run the workflow deploy database.
 scan-secrets exits 1 when it finds a seeded secret (the report is printed first).
 notify exits 1 when subscriptions existed and none went through (the report is printed first).
 `;
@@ -60,5 +62,5 @@ async function main(argv: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   log(`${error instanceof UsageError ? 'usage' : error instanceof MeasureError ? 'measure' : 'error'}: ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = error instanceof UsageError ? 2 : 1;
+  process.exitCode = error instanceof UsageError ? 2 : error instanceof SchemaBehindError ? 4 : 1;
 });
