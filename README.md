@@ -26,6 +26,8 @@ With the dry run off, the last step of the ingest workflow, `file source bugs`, 
 
 The weekly workflow `backup database` (`.github/workflows/backup-database.yml`, priitkustala/ai-news-backend#72) keeps each backup as the artifact `database-dump-<run id>` for 30 days, encrypted to the owner key. This rehearsal proves once that such a backup can be read back. The owner does it once, by hand, never an agent. Never restore into staging, and never into the local stack of a working copy: only into the throwaway container below. The private key lives in the owner password manager. Nothing printed here is pasted anywhere except the two counts of step 6.
 
+Paste one block at a time, and answer what it asks before you paste the next.
+
 The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<run id>` is the id of the backup run to restore.
 
 1. Download the artifact of the backup run into a new empty folder:
@@ -36,12 +38,20 @@ The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<ru
    ls
    ```
 
-2. Make a throwaway GnuPG home in that folder, import the private key into it (paste it from the owner password manager straight into the import, then press Ctrl+D; never into a file), and decrypt the backup into `database-dump.sql`:
+2. Make a throwaway GnuPG home in that folder, import the private key into it (paste it from the owner password manager straight into the import, never into a file), and decrypt the backup into `database-dump.sql`:
 
    ```
    mkdir gnupg
    chmod 700 gnupg
+   ```
+
+   The import waits for the key: paste the key, then press Ctrl+D.
+
+   ```
    gpg --homedir ./gnupg --import
+   ```
+
+   ```
    gpg --homedir ./gnupg --output database-dump.sql --decrypt database-dump-<run id>.gpg
    ```
 
@@ -49,7 +59,13 @@ The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<ru
 
    ```
    export MSYS_NO_PATHCONV=1
+   ```
+
+   ```
    read -rs -p 'Throwaway password: ' REHEARSAL_PASSWORD; echo
+   ```
+
+   ```
    docker run -d --name restore-rehearsal -e POSTGRES_PASSWORD="$REHEARSAL_PASSWORD" -e POSTGRES_HOST=/var/run/postgresql -e POSTGRES_DB=postgres supabase/postgres:17.11.0.003@sha256:7374d196da7e301512cc5329e18040e0f7bb856287b323777cdadecccbc6c7e4 postgres -c config_file=/etc/postgresql/postgresql.conf
    docker exec restore-rehearsal pg_isready -U postgres -h localhost
    ```
@@ -60,10 +76,10 @@ The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<ru
    docker exec -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1 -c 'create role ingest_job nologin noinherit'
    ```
 
-5. Restore the backup. It must end without an error line:
+5. Restore the backup. It must end without an error line. The image already has the schema `public`, so the one line of the dump that creates it is dropped; any other error still stops the restore:
 
    ```
-   docker exec -i -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1 < database-dump.sql
+   grep -v '^CREATE SCHEMA public;$' database-dump.sql | docker exec -i -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1
    ```
 
 6. Print the two counts. Both must be above 0. Write only these two numbers on priitkustala/ai-news-backend#72, in a comment starting `#answer`:
