@@ -16,6 +16,7 @@ const BOARD_NUMBER = 1;
 const PARENT_ISSUE = 27;
 const BACKLOG = 'Backlog';
 const LABELS = ['type-bug', 'severity-serious', 'effort-S', 'area-backend', 'agent-discovered'];
+const NO_REPORT = 'file-source-bugs: the job produced no report; nothing to file';
 
 // The variables GitHub Actions sets in every step; none has a default here.
 const ACTIONS_VARIABLES = ['GITHUB_API_URL', 'GITHUB_GRAPHQL_URL', 'GITHUB_SERVER_URL', 'GITHUB_REPOSITORY', 'GITHUB_RUN_ID', 'GITHUB_SHA'] as const;
@@ -194,17 +195,30 @@ async function putInBacklog(call: Call, actions: Actions, board: Board, nodeId: 
     { project: board.projectId, item: item.id, field: board.fieldId, option: board.backlogId });
 }
 
+// The report text, or undefined when the job produced no report (priitkustala/ai-news#240): the file does not
+// exist or holds only white space; any other read error is refused with its message and cause.
+function readReport(file: string): string | undefined {
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    // A missing file is no report by design; every other error is rethrown with its cause.
+    if (isRecord(error) && error.code === 'ENOENT') return undefined;
+    throw new Error(`file-source-bugs: the report ${file} cannot be read: ${messageOf(error)}`, { cause: error });
+  }
+  return text.trim() === '' ? undefined : text;
+}
+
 export async function fileSourceBugs(file: string, env: NodeJS.ProcessEnv, fetchFn: typeof fetch, log: Log): Promise<void> {
   const token = env.SOURCE_BUG_TOKEN;
   if (!token) {
     log('file-source-bugs: skipped: the secret SOURCE_BUG_TOKEN is not set');
     return;
   }
-  let text: string;
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch (error) {
-    throw new Error(`file-source-bugs: the report ${file} cannot be read: ${messageOf(error)}`, { cause: error });
+  const text = readReport(file);
+  if (text === undefined) {
+    log(NO_REPORT);
+    return;
   }
   const report = parseBugReport(text);
   const actions = readActions(env);
