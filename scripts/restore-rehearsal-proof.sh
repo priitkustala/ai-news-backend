@@ -4,7 +4,9 @@
 # container, the log file. It makes a throwaway GnuPG key and a throwaway password, dumps the source database with
 # the three flags of the workflow backup database, encrypts the dump to the throwaway key, then runs the command
 # lines of steps 2 to 6 of the section Restore rehearsal of the README in order, as written, and at the end removes
-# what it made. Its work folder is restore-proof-work beside the log file. Everything it prints is also appended to
+# what it made. Its work folder is made by mktemp -d under the temporary folder of the shell: on the Windows host the
+# gpg agent does not start when the path of a GnuPG home is long, so every GnuPG home it uses, the throwaway key home
+# and the gnupg folder the README steps make, stands under that short path. Everything it prints is also appended to
 # the log file; its last line is PROOF END and the exit code: 0 when the proof passed and nothing is left, 1
 # otherwise, 2 for a refusal that touched nothing.
 set -u
@@ -20,11 +22,7 @@ if ! log_dir=$(cd "$(dirname "$3")" && pwd); then
   exit 2
 fi
 log="$log_dir/$(basename "$3")"
-work="$log_dir/restore-proof-work"
-key_home="$work/gnupg-proof"
-secret_key="$work/secret-key.asc"
-public_key="$work/public-key.asc"
-plain="$work/database-dump-plain.sql"
+work= # set by mktemp -d after the refusal checks
 
 exec > >(tee -a "$log") 2>&1
 tee_pid=$!
@@ -47,7 +45,7 @@ finish() {
   fi
   local containers folder lines_password lines_pgp
   containers=$(docker ps -a --filter name=restore-rehearsal -q | wc -l | tr -d ' ')
-  if [ -e "$work" ]; then folder=present; else folder=absent; fi
+  if [ -n "$work" ] && [ -e "$work" ]; then folder=present; else folder=absent; fi
   echo "LEFTOVERS container $containers folder $folder"
   sleep 1 # tee has written every line before the counts
   lines_password=$(grep -cF "$password" "$log")
@@ -142,7 +140,6 @@ run_line() {
 running=$(docker inspect -f '{{.State.Running}}' "$source_container")
 [ "$running" = true ] || refuse "the source container $source_container is not running"
 [ -z "$(docker ps -a --filter name=restore-rehearsal -q)" ] || refuse "a container named restore-rehearsal exists"
-[ ! -e "$work" ] || refuse "the work folder restore-proof-work exists"
 
 steps=()
 texts=()
@@ -160,8 +157,12 @@ admins=$(for i in "${!texts[@]}"; do
 done | sort -u)
 [ -n "$admins" ] && [ "$(echo "$admins" | wc -l)" -eq 1 ] || fail "setup: steps 4 to 6 do not name one psql user"
 
-mkdir "$work" || fail "setup: the work folder"
+work=$(mktemp -d) && [ -d "$work" ] || { work=; fail "setup: the work folder"; }
 work_made=1
+key_home="$work/gnupg-proof"
+secret_key="$work/secret-key.asc"
+public_key="$work/public-key.asc"
+plain="$work/database-dump-plain.sql"
 # Git Bash on Windows refuses mkdir -m 700; a plain mkdir and then chmod 700 passes there.
 mkdir "$key_home" && chmod 700 "$key_home" || fail "setup: the throwaway GnuPG home"
 gpg --homedir "$key_home" --batch --passphrase '' --quick-gen-key 'restore proof' default default never \
