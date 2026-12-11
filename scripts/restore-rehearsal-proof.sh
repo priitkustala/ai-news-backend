@@ -8,7 +8,9 @@
 # gpg agent does not start when the path of a GnuPG home is long, so every GnuPG home it uses, the throwaway key home
 # and the gnupg folder the README steps make, stands under that short path. Everything it prints is also appended to
 # the log file; its last line is PROOF END and the exit code: 0 when the proof passed and nothing is left, 1
-# otherwise, 2 for a refusal that touched nothing.
+# otherwise, 2 for a refusal that touched nothing. A failed docker listing is never read as no container: at the
+# start it refuses, at the end it prints CHECK FAILED; a failed cleanup command prints CLEANUP FAILED; either way
+# the proof does not end 0.
 set -u
 
 if [ "$#" -ne 3 ]; then
@@ -31,32 +33,109 @@ status=1 # 2 for a refusal; the end check makes it 0 only for a passed proof tha
 passed=0
 started=0
 work_made=0
+cleanup_ok=1 # 0 when a cleanup command failed
 items=missing
 sources=missing
+rehearsal_count=  # set by count_rehearsal
+rehearsal_error=  # set by count_rehearsal when the listing fails
+containers=unknown
+folder=present
+lines_password=unknown
+lines_pgp=unknown
 password=$(od -An -tx1 -N 24 /dev/urandom | tr -d ' \n')
 
-# Always at the end: remove what this run made, then the leftover and leak readings and the line PROOF END.
-finish() {
-  if [ "$started" -eq 1 ]; then docker rm -f -v restore-rehearsal; fi
-  if [ "$work_made" -eq 1 ]; then
-    gpgconf --homedir "$key_home" --kill gpg-agent
-    if [ -d "$work/restore-rehearsal/gnupg" ]; then gpgconf --homedir "$work/restore-rehearsal/gnupg" --kill gpg-agent; fi
-    cd "$log_dir" && rm -rf "$work"
+# The containers named restore-rehearsal: sets rehearsal_count, or sets rehearsal_error and returns 1. A failed
+# listing, or a line of it that is not a container id, is never read as no container.
+count_rehearsal() {
+  local out rc not_id=$'[^0-9a-f\n]'
+  out=$(docker ps -a --filter name=restore-rehearsal -q 2>&1)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    rehearsal_error="docker ps exit $rc: ${out//$'\n'/ }"
+    return 1
   fi
-  local containers folder lines_password lines_pgp
-  containers=$(docker ps -a --filter name=restore-rehearsal -q | wc -l | tr -d ' ')
+  if [[ $out =~ $not_id ]]; then
+    rehearsal_error="docker ps printed a line that is not a container id: ${out//$'\n'/ }"
+    return 1
+  fi
+  if [ -z "$out" ]; then
+    rehearsal_count=0
+    return 0
+  fi
+  rehearsal_count=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
+}
+
+# One cleanup command, its name first: what it prints is shown; when it fails, the line CLEANUP FAILED names it with
+# its exit code and what it printed, and the proof cannot end 0.
+cleanup_step() {
+  local name=$1 out rc
+  shift
+  out=$("$@" 2>&1)
+  rc=$?
+  if [ -n "$out" ]; then echo "$out"; fi
+  if [ "$rc" -ne 0 ]; then
+    echo "CLEANUP FAILED: $name: exit $rc: ${out//$'\n'/ }"
+    cleanup_ok=0
+  fi
+}
+
+# Removes what this run made: the container when this run started it, the gpg agents of both GnuPG homes, the work
+# folder.
+cleanup() {
+  if [ "$started" -eq 1 ]; then
+    cleanup_step "the removal of the container restore-rehearsal" docker rm -f -v restore-rehearsal
+  fi
+  if [ "$work_made" -eq 0 ]; then return; fi
+  cleanup_step "the stop of the gpg agent of the throwaway GnuPG home" gpgconf --homedir "$key_home" --kill gpg-agent
+  if [ -d "$work/restore-rehearsal/gnupg" ]; then
+    cleanup_step "the stop of the gpg agent of restore-rehearsal/gnupg" \
+      gpgconf --homedir "$work/restore-rehearsal/gnupg" --kill gpg-agent
+  fi
+  if ! cd "$log_dir"; then
+    echo "CLEANUP FAILED: the change to the folder of the log file"
+    cleanup_ok=0
+  fi
+  cleanup_step "the removal of the work folder" rm -rf "$work"
+}
+
+# The line LEFTOVERS: the containers named restore-rehearsal and the work folder. A failed inspection prints
+# CHECK FAILED with its cause, and the count stays unknown, never 0.
+leftovers() {
+  if count_rehearsal; then
+    containers=$rehearsal_count
+  else
+    echo "CHECK FAILED: the inspection of containers named restore-rehearsal: $rehearsal_error"
+    containers=unknown
+  fi
   if [ -n "$work" ] && [ -e "$work" ]; then folder=present; else folder=absent; fi
   echo "LEFTOVERS container $containers folder $folder"
+}
+
+# The line LEAK CHECK: the lines of the log that hold the password or an armored PGP block.
+leak_check() {
   sleep 1 # tee has written every line before the counts
   lines_password=$(grep -cF "$password" "$log")
   lines_pgp=$(grep -c 'BEGIN PGP' "$log")
   echo "LEAK CHECK password $lines_password pgp $lines_pgp"
-  if [ "$status" -ne 2 ]; then
-    status=1
-    if [ "$passed" -eq 1 ] && [ "$containers" = 0 ] && [ "$folder" = absent ] && [ "$lines_password" = 0 ] && [ "$lines_pgp" = 0 ]; then
-      status=0
-    fi
+}
+
+# The exit code: a refusal stays 2; 0 only for a passed proof whose cleanup succeeded and whose checks read nothing
+# left and nothing leaked.
+end_status() {
+  if [ "$status" -eq 2 ]; then return; fi
+  status=1
+  if [ "$passed" -eq 1 ] && [ "$cleanup_ok" -eq 1 ] && [ "$containers" = 0 ] && [ "$folder" = absent ] \
+    && [ "$lines_password" = 0 ] && [ "$lines_pgp" = 0 ]; then
+    status=0
   fi
+}
+
+# Always at the end: remove what this run made, then the leftover and leak readings and the line PROOF END.
+finish() {
+  cleanup
+  leftovers
+  leak_check
+  end_status
   echo "PROOF END $status"
   exec >&- 2>&-
   wait "$tee_pid"
@@ -139,7 +218,8 @@ run_line() {
 [ -f "$readme" ] || refuse "the README file does not exist"
 running=$(docker inspect -f '{{.State.Running}}' "$source_container")
 [ "$running" = true ] || refuse "the source container $source_container is not running"
-[ -z "$(docker ps -a --filter name=restore-rehearsal -q)" ] || refuse "a container named restore-rehearsal exists"
+count_rehearsal || refuse "the inspection of containers named restore-rehearsal failed: $rehearsal_error"
+[ "$rehearsal_count" -eq 0 ] || refuse "a container named restore-rehearsal exists"
 
 steps=()
 texts=()
