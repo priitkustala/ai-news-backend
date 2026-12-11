@@ -162,7 +162,8 @@ done | sort -u)
 
 mkdir "$work" || fail "setup: the work folder"
 work_made=1
-mkdir -m 700 "$key_home" || fail "setup: the throwaway GnuPG home"
+# Git Bash on Windows refuses mkdir -m 700; a plain mkdir and then chmod 700 passes there.
+mkdir "$key_home" && chmod 700 "$key_home" || fail "setup: the throwaway GnuPG home"
 gpg --homedir "$key_home" --batch --passphrase '' --quick-gen-key 'restore proof' default default never \
   || fail "setup: the throwaway key"
 gpg --homedir "$key_home" --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys 'restore proof' > "$secret_key" \
