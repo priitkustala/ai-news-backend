@@ -36,7 +36,8 @@ test(
     const run = runMarker();
     const manifest = seed('41-AC-03', run);
     const sourceId = String(manifest.page_source_id);
-    const titles = (manifest.page_titles as string[] | undefined) ?? [];
+    expect(Array.isArray(manifest.page_titles), 'prerequisite: the manifest holds its page titles as a list').toBe(true);
+    const titles = manifest.page_titles as string[];
     expect(sourceId, 'prerequisite: the manifest names the page source').toBe('anthropic-news-mirror');
     expect(titles.length, 'prerequisite: the manifest names three page titles').toBe(3);
     const fixtures = new URL(requireEnv('E2E_FIXTURE_FEED_URL', 'a canned feed on the fixture feed server')).origin;
@@ -52,6 +53,7 @@ test(
     expect((result.report?.source_errors ?? []).filter((e) => e.source_id === sourceId), 'the page source has no error').toEqual([]);
     const ours = (rows: Row[]) => rows.filter((row) => row.source_id === sourceId && String(row.title ?? '').includes(run));
     const items = ours(expectRows(await readRelation(request, 'items', owner), 'Then'));
+    expect(items.length, 'the page source stored the three posts of this run').toBe(3);
     expect(items.map((row) => String(row.title)).sort()).toEqual([...titles].sort());
     const slugs = ['example-model-launch', 'example-research-note', 'example-policy-update'];
     expect(items.map((row) => String(row.canonical_url)).sort()).toEqual(slugs.map((slug) => `${fixtures}/news/${run}-${slug}`).sort());
