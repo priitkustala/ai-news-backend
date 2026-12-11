@@ -281,3 +281,64 @@ test('AC-4d without SOURCE_BUG_TOKEN: exit 0, one skip line and no request', asy
   assert.ok(result.output.split('\n').includes(SKIPPED), result.output);
   assert.deepEqual(fake.requests, []);
 });
+
+// ING-2 (priitkustala/ai-news#240, the approved settlement 200 of 2026-12-10): a run that produced no
+// report ends file-source-bugs with one line and exit 0; any other bad report stays loud.
+const NO_REPORT = 'file-source-bugs: the job produced no report; nothing to file';
+
+test('ING-2 AC-1 an empty report file: exit 0, the no-report line and no request', async (t) => {
+  const file = path.join(fixtures, 'empty-report.txt');
+  assert.equal(fs.statSync(file).size, 0);
+  const fake = await fakeGitHub();
+  t.after(fake.close);
+  const result = await fileSourceBugs(file, fake.port);
+  assert.equal(result.code, 0, result.output);
+  assert.ok(result.output.split('\n').includes(NO_REPORT), result.output);
+  assert.deepEqual(fake.requests, []);
+});
+
+test('ING-2 AC-2a a white-space-only report file: exit 0, the no-report line and no request', async (t) => {
+  const file = path.join(fixtures, 'blank-report.txt');
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.length > 0);
+  assert.equal(text.trim(), '');
+  const fake = await fakeGitHub();
+  t.after(fake.close);
+  const result = await fileSourceBugs(file, fake.port);
+  assert.equal(result.code, 0, result.output);
+  assert.ok(result.output.split('\n').includes(NO_REPORT), result.output);
+  assert.deepEqual(fake.requests, []);
+});
+
+test('ING-2 AC-2b a report path that does not exist: exit 0, the no-report line and no request', async (t) => {
+  const file = path.join(fixtures, 'absent-report.json');
+  assert.equal(fs.existsSync(file), false);
+  const fake = await fakeGitHub();
+  t.after(fake.close);
+  const result = await fileSourceBugs(file, fake.port);
+  assert.equal(result.code, 0, result.output);
+  assert.ok(result.output.split('\n').includes(NO_REPORT), result.output);
+  assert.deepEqual(fake.requests, []);
+});
+
+test('ING-2 AC-3a a report holding a left curly brace is refused: exit 1, the JSON error and no request', async (t) => {
+  const file = path.join(fixtures, 'brace-report.txt');
+  assert.equal(fs.readFileSync(file, 'utf8').trim(), '{');
+  const fake = await fakeGitHub();
+  t.after(fake.close);
+  const result = await fileSourceBugs(file, fake.port);
+  assert.equal(result.code, 1, result.output);
+  assert.ok(result.output.includes('the report is not JSON'), result.output);
+  assert.deepEqual(fake.requests, []);
+});
+
+test('ING-2 AC-3b a report holding not json is refused: exit 1, the JSON error and no request', async (t) => {
+  const file = path.join(fixtures, 'not-json-report.txt');
+  assert.equal(fs.readFileSync(file, 'utf8').trim(), 'not json');
+  const fake = await fakeGitHub();
+  t.after(fake.close);
+  const result = await fileSourceBugs(file, fake.port);
+  assert.equal(result.code, 1, result.output);
+  assert.ok(result.output.includes('the report is not JSON'), result.output);
+  assert.deepEqual(fake.requests, []);
+});
