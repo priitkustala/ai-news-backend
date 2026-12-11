@@ -26,7 +26,7 @@ async function stubReply(request: APIRequestContext, fixtures: string, mode: str
 
 test(
   '71-AC-1a: the five stories of the lobsters-ai feed are stored, served as Lobsters and digested',
-  { tag: ['@journey-ingest', '@surface-job', '@CS-2'] },
+  { tag: ['@journey-ingest', '@surface-job', '@CS-2', '@story-71'] },
   async ({ request }) => {
     // Two job commands plus the seed and the reads need more than the 30 second default under load (backend#37, backend#54).
     test.setTimeout(90_000);
