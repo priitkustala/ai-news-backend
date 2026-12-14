@@ -7,14 +7,17 @@
 // can change what the check asks the database (finding F-246-5 of round 2). Before the statement the check
 // sets the search_path of its session to pg_catalog alone and reads it back, so that no schema of the login
 // stands ahead of the catalog for the unqualified names of the statement, whatever the options of the
-// address or PGOPTIONS say (finding F-246-5 of round 3).
+// address or PGOPTIONS say (finding F-246-5 of round 3). Then it reads its acting role, its login and the
+// role setting of the session, and refuses unless the acting role is the login it connected as, so that a
+// role set by the options of the address or PGOPTIONS cannot have the rights of another role counted
+// (finding F-246-5 of round 4).
 // Exit codes: 0 when N is 0; 1 when N is above 0; 2 when nothing could be read (DATABASE_URL unset or
-// empty, the address unreadable, the connect, the sign-in, the search_path or the query failed, no row, a
-// value not a whole number, no relation seen, the client reported an error or could not be closed, or the
-// check failed
-// uncaught): then no write rights line is printed and standard error names the cause in the words of this
-// check, with the code of the error when it has one, never the text of the error: a message of the driver
-// or the server can hold a name, an address or data (finding F-246-1).
+// empty, the address unreadable, the connect, the sign-in, the search_path or the query failed, the acting
+// role is not the login, no row, a value not a whole number, no relation seen, the client reported an error
+// or could not be closed, or the check failed uncaught): then no write rights line is printed and standard
+// error names the cause in the words of this check, with the code of the error when it has one, never the
+// text of the error: a message of the driver or the server can hold a name, an address or data (finding
+// F-246-1).
 // The work is the exported function checkWriteRights, which is given the address and the function that
 // makes the client; run as a file, this module always hands it the client of the driver.
 import fs from 'node:fs';
@@ -28,6 +31,7 @@ const causes = {
   address: 'the address cannot be read as an address',
   connect: 'the connection failed',
   searchPath: 'the search_path could not be set to pg_catalog alone',
+  identity: 'the acting role is not the login the check connected as',
   signIn: 'the sign-in was refused',
   query: 'the query failed',
   client: 'the connection reported an error',
@@ -135,6 +139,16 @@ async function resolveInCatalog(client, watch) {
   if (rows.length !== 1 || rows[0].search_path !== 'pg_catalog') throw new Failure('searchPath');
 }
 
+// Reads the acting role, the login and the role setting of the session; anything but one row in which the
+// acting role is the login, with a role setting read, is thrown as a Failure of kind identity, naming no role.
+async function actAsLogin(client, watch) {
+  const sql = "select current_user as acting_role, session_user as login_role, current_setting('role') as role_setting";
+  const { rows } = await step(client.query(sql), watch, () => 'identity');
+  const row = rows.length === 1 ? rows[0] : {};
+  const read = ['acting_role', 'login_role', 'role_setting'].every((field) => typeof row[field] === 'string');
+  if (!read || row.acting_role !== row.login_role) throw new Failure('identity');
+}
+
 // Runs the statement over one client and ends it. The first failure is thrown as a Failure of its kind: a
 // failed connect (nothing to end then), a failed query, an error event of the client until it has ended
 // (also after the query answered), or a failed end after a good query; a failed end after a failure keeps
@@ -147,6 +161,7 @@ async function readRows(makeClient, address, statement) {
   let rows;
   try {
     await resolveInCatalog(client, watch);
+    await actAsLogin(client, watch);
     rows = (await step(client.query(statement), watch, () => 'query')).rows;
   } catch (error) {
     failure = error;
