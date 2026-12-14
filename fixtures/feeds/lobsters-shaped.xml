@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Lobsters-shaped fixture feed (fixture)</title>
+    <link>https://lobsters.example.com/t/ai</link>
+    <description>Synthetic fixture feed in the shape of a Lobsters tag feed (priitkustala/ai-news-backend#70).</description>
+    <item>
+      <title>{{run}}-lobsters synthetic AI agent note</title>
+      <link>https://external.example.com/ai-news-fixture/{{run}}-reddit-admitted</link>
+      <comments>https://lobsters.example.com/s/{{run}}/synthetic-ai-agent-note</comments>
+      <pubDate>{{at_rfc822}}</pubDate>
+    </item>
+  </channel>
+</rss>

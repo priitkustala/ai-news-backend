@@ -9,7 +9,7 @@ A source is one row in `config/sources.json`, in the list under the key `sources
 - `id`: lower-case letters, digits and hyphens, unique in the list.
 - `name`: the name the app shows.
 - `feed_url`: the address the job fetches.
-- `source_type`: one of the three kinds `feed` (an RSS or Atom feed), `page` (a news page read for its dated posts) and `reddit` (a Reddit community's listing; every post counts as AI news by its kind).
+- `source_type`: one of the four kinds `feed` (an RSS or Atom feed), `page` (a news page read for its dated posts), `reddit` (a Reddit community's listing; every post counts as AI news by its kind) and `hackernews` (the 30 top stories of the Hacker News API, read from its top-stories list; only stories with a link come in).
 - `display_policy`: `title-link` (the title and the link) or `feed-summary` (the summary as well).
 - `default_categories`: a list of the categories `releases`, `research`, `policy`, `business` and `other`.
 - `source_weight`: a positive number.

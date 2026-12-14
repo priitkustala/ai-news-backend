@@ -70,9 +70,9 @@ const AI_ONLY = [
   'techcrunch-ai',
 ];
 
-test('backend#68 AC-1: the 17 rows give source for exactly the 14 AI-only ids and null for the 3 general ones', () => {
+test('backend#68 AC-1: the 18 rows give source for exactly the 14 AI-only ids and null for the 4 general ones', () => {
   const { sources } = read();
-  assert.equal(sources.length, 17);
+  assert.equal(sources.length, 18);
   let bySource = 0;
   for (const row of sources) {
     const method = relevance(row, NO_KEYWORD);
@@ -103,7 +103,7 @@ test('backend#68 AC-2: one more row with ai_only true is AI-only with no code ch
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  assert.equal(sources.length, 18);
+  assert.equal(sources.length, 19);
   const example = sources.find((s) => s.id === 'example-ai-feed');
   assert.ok(example, 'example-ai-feed is read');
   assert.equal(example.ai_only, true);

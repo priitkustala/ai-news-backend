@@ -10,7 +10,9 @@
 // source (src/collect/parse.ts); it never fails the source or stops its siblings. arXiv
 // sources are paced (src/collect/fetch.ts). A page source, a vendor's own news page with no feed
 // (priitkustala/ai-news-backend#41), goes through the same lanes and is read by src/collect/page.ts.
+// A Hacker News source (priitkustala/ai-news-backend#70) likewise, read by src/collect/hackernews.ts.
 import { fetchFeed, SourceFailure } from './fetch.js';
+import { collectHackerNews } from './hackernews.js';
 import { collectPage } from './page.js';
 import { parseFeedItems, type FeedEntry } from './parse.js';
 import { reportedSourceId, type RedditPost, type RedditSession } from './reddit.js';
@@ -62,7 +64,7 @@ async function collectReddit(source: CollectSource, reddit: RedditSession, reque
 
 // `reddit` is the run's Data API session, or null when the run has no Reddit credentials.
 export async function collect(sources: CollectSource[], reddit: RedditSession | null = null): Promise<CollectResult> {
-  const collected = (s: CollectSource) => s.source_type === 'feed' || s.source_type === 'page' || (s.source_type === 'reddit' && reddit !== null);
+  const collected = (s: CollectSource) => s.source_type === 'feed' || s.source_type === 'page' || s.source_type === 'hackernews' || (s.source_type === 'reddit' && reddit !== null);
   const skipped = sources.filter((s) => !collected(s)).map((s) => ({
     source_id: reportedSourceId(s),
     reason: s.source_type === 'reddit' ? 'no Reddit credentials set' : `source type ${s.source_type} is not collected by this job`,
@@ -92,6 +94,9 @@ export async function collect(sources: CollectSource[], reddit: RedditSession | 
       } else if (source.source_type === 'page') {
         requested();
         results[index] = await collectPage(source);
+      } else if (source.source_type === 'hackernews') {
+        requested();
+        results[index] = await collectHackerNews(source);
       } else {
         requested();
         results[index] = await collectOne(source);
