@@ -18,6 +18,7 @@ import { sampleFolder } from './measure/sample.js';
 import { summariesApply, summariesPending } from './summaries.js';
 import { digest } from './digest/digest.js';
 import { fileSourceBugs } from './ingest/source-bugs.js';
+import { failIfSchemaBehind } from './ingest/schema-behind.js';
 
 export const print = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
 export const log = (line: string) => process.stderr.write(`${line}\n`);
@@ -49,7 +50,7 @@ export const COMMANDS: ReadonlyMap<string, Command<unknown>> = new Map([
       return { runDate: parseRunDate(rest[0]), dryRun, runner };
     },
     run: async ({ runDate, dryRun, runner }) => {
-      const report = await ingest(runDate, dryRun, log, runner);
+      const report = await failIfSchemaBehind(() => ingest(runDate, dryRun, log, runner));
       print(report);
       // A run that could not finish its own writes is a failure of the job, not of a source.
       if (report.error) process.exitCode = 1;
@@ -100,7 +101,7 @@ export const COMMANDS: ReadonlyMap<string, Command<unknown>> = new Map([
     },
     run: async () => {
       // done, skipped (no key) and stopped (the model's interface failed) all exit 0.
-      print(await digest(log));
+      print(await failIfSchemaBehind(() => digest(log)));
     },
   })],
   ['file-source-bugs', command({

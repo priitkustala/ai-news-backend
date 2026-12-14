@@ -201,6 +201,18 @@
       "runner": "laptop"
     },
     {
+      "id": "lobsters-ai",
+      "name": "Lobsters",
+      "feed_url": "https://lobste.rs/t/ai.rss",
+      "source_type": "feed",
+      "ai_only": true,
+      "default_categories": [
+        "other"
+      ],
+      "display_policy": "feed-summary",
+      "source_weight": 1
+    },
+    {
       "id": "hacker-news",
       "name": "Hacker News",
       "feed_url": "https://hacker-news.firebaseio.com/v0/topstories.json",

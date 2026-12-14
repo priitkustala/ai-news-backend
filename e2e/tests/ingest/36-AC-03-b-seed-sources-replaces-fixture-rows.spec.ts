@@ -19,7 +19,8 @@ test(
     // Given: the base seed with the 40g set, whose dry run requests a source of the base seed
     const run = runMarker();
     const manifest = seed('40g', run);
-    const seeded = (manifest.source_ids as string[] | undefined) ?? [];
+    expect(Array.isArray(manifest.source_ids), 'prerequisite: the manifest names the source ids of the base seed as a list').toBe(true);
+    const seeded = manifest.source_ids as string[];
     const before = ingest(runDateToday(), { dryRun: true });
     const beforeIds = (before.report?.requests ?? []).map((r) => r.source_id);
     expect(beforeIds.some((id) => seeded.includes(id)), 'prerequisite: the dry run requests a source of the base seed').toBe(true);

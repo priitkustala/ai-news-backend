@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Lobsters ai (fixture)</title>
+    <link>https://lobsters.example.com/t/ai</link>
+    <description>Synthetic fixture feed of the ai-news local test environment.</description>
+    <!-- Every title and link of this feed is invented. -->
+    <item><title>{{run}}-1 an invented lab shares a new machine learning model for tram logs</title><link>{{origin}}/digest-pages/long/{{run}}-1.html</link><description>An invented story about a model for maintenance logs.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-1.html</guid></item>
+    <item><title>{{run}}-2 an invented team tests an LLM for library catalogues</title><link>{{origin}}/digest-pages/long/{{run}}-2.html</link><description>An invented story about a catalogue helper.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-2.html</guid></item>
+    <item><title>{{run}}-3 a made-up startup builds an AI helper for garden notes</title><link>{{origin}}/digest-pages/long/{{run}}-3.html</link><description>An invented story about a note helper.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-3.html</guid></item>
+    <item><title>{{run}}-4 an invented club reviews a quiet week of garden tools</title><link>{{origin}}/digest-pages/long/{{run}}-4.html</link><description>An invented story about garden tools.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-4.html</guid></item>
+    <item><title>{{run}}-5 a made-up town opens a new reading room for tram fans</title><link>{{origin}}/digest-pages/long/{{run}}-5.html</link><description>An invented story about a reading room.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-5.html</guid></item>
+  </channel>
+</rss>
