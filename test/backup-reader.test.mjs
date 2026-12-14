@@ -12,7 +12,10 @@
 // round 3) put a schema of a writing login, holding operators that total the statement to zero, ahead of
 // pg_catalog by the options of the address and by PGOPTIONS (the check must still find the rights; the test
 // drops its schema at its end), refuse a search_path the check cannot set or read back, and throw values a
-// cause cannot read a code from.
+// cause cannot read a code from. The tests of round 5 (finding F-246-5 of round 4) let a writing login act as
+// a role without write rights, made here, by the options of the address and by PGOPTIONS (the check must
+// refuse; the test drops its role at its end), and refuse an acting role a fake client names apart from its
+// login.
 // This file changes the login of one role of the stack database for its run (and takes it back, in its last
 // test and in its after hook): it runs alone, never in the same node --test call as other files. Runs after
 // npm run build against the box stack migrated with `node dist/cli.js migrate`; the addresses are loaded from
@@ -247,15 +250,22 @@ const searchPathSteps = {
   readSearchPath: () => Promise.resolve({ rows: [{ search_path: 'pg_catalog' }] }),
 };
 
+// The query by which the check (since round 5) reads its acting role, its login and the role setting before
+// the statement, answered with one invented name for both roles; a case gives its own readIdentity.
+const identitySteps = {
+  readIdentity: () => Promise.resolve({ rows: [{ acting_role: 'invented_login_f2465', login_role: 'invented_login_f2465', role_setting: 'none' }] }),
+};
+
 // A fake client: an event emitter whose connect, query and end are the given steps; a query of the
-// search_path goes to its own step, every other query to the step query.
+// search_path or of the identity goes to its own step, every other query to the step query.
 function fakeClient(steps) {
-  const all = { ...searchPathSteps, ...steps };
+  const all = { ...searchPathSteps, ...identitySteps, ...steps };
   const client = new EventEmitter();
   client.connect = () => all.connect(client);
   client.query = (sql) => {
     if (/^set search_path\b/i.test(sql)) return all.setSearchPath(client);
     if (/^show search_path\b/i.test(sql)) return all.readSearchPath(client);
+    if (/^select current_user\b/i.test(sql)) return all.readIdentity(client);
     return all.query(client);
   };
   client.end = () => all.end(client);
@@ -508,4 +518,72 @@ test('F-246-1: an uncaught value whose code getter throws in a spawned run is re
   const run = runWithForcedFailure(value, 'throw', failure);
   assertRefusedExactly(run, [value], 'the check failed with an uncaught exception');
   assert.ok(!/^\s+at /m.test(run.stdout + run.stderr), 'neither output holds a stack');
+});
+
+// Round 5, F-246-5: a role without write rights and without login, invented for this test, of which the
+// writing migration login is made a member, so that it may act as it. Set as the role of the session by the
+// options of the address or by PGOPTIONS, it would have the statement count its rights instead of the login's.
+const actorRole = 'invented_actor_f2465d';
+const actorOptions = `-c role=${actorRole}`;
+const identityCause = 'the acting role is not the login the check connected as';
+
+test('F-246-5: a writing login acting as a role without write rights by the address options or PGOPTIONS is refused', async () => {
+  try {
+    await asMigrationRole(async (client) => {
+      await client.query(`create role ${actorRole} nologin`);
+      await client.query(`grant ${actorRole} to current_user`);
+    });
+    // The role bites: the statement, run as that role, totals to zero.
+    const statement = fs.readFileSync(path.join(root, 'scripts', 'check-write-rights.sql'), 'utf8');
+    const acted = await asMigrationRole(async (client) => {
+      await client.query(`set role ${actorRole}`);
+      return (await client.query(statement)).rows;
+    });
+    assert.equal(acted.length, 1, 'the statement run as the role returns one row');
+    assert.equal(acted[0].write_rights, 0, 'the role has no write rights');
+    assert.ok(acted[0].relations_seen > 0, 'the statement run as the role still sees relations');
+
+    const url = new URL(process.env.MIGRATION_DATABASE_URL);
+    const login = decodeURIComponent(url.username);
+    assert.ok(login, 'the migration address names its login');
+    url.searchParams.set('options', actorOptions);
+    const runs = {
+      'the options parameter of the address': runCheck({ PATH: process.env.PATH, DATABASE_URL: url.href }),
+      PGOPTIONS: runCheck({ PATH: process.env.PATH, DATABASE_URL: process.env.MIGRATION_DATABASE_URL, PGOPTIONS: actorOptions }),
+    };
+    for (const [by, run] of Object.entries(runs)) {
+      assert.notEqual(run.stdout, 'write rights: 0\n', `by ${by}: the check does not print write rights: 0 (${outcome(run)})`);
+      assert.notEqual(run.status, 0, `by ${by}: the exit code is not 0`);
+      assertRefusedExactly(run, [actorRole, login], identityCause);
+    }
+  } finally {
+    await asMigrationRole(async (client) => {
+      await client.query(`do $$ begin if exists (select from pg_catalog.pg_roles where rolname = '${actorRole}') then revoke ${actorRole} from current_user; end if; end $$`);
+      await client.query(`drop role if exists ${actorRole}`);
+    });
+  }
+});
+
+test('F-246-5: the box database holds no role of the acting test', async () => {
+  const rows = await asMigrationRole(async (client) => (await client.query('select count(*)::integer as n from pg_catalog.pg_roles where rolname = $1', [actorRole])).rows);
+  assert.equal(rows.length, 1, 'the count is read');
+  assert.equal(rows[0].n, 0, 'no role of the acting test is left');
+});
+
+// The values below are invented for these tests: no real name, password, host or data.
+test('F-246-5: an acting role apart from the login is refused with the fixed words and no name', async () => {
+  const actor = 'invented_actor_f2465e';
+  const login = 'invented_login_f2465e';
+  const run = await runWithFake({
+    connect: done,
+    readIdentity: () => Promise.resolve({ rows: [{ acting_role: actor, login_role: login, role_setting: actor }] }),
+    query: answered,
+    end: done,
+  });
+  assertRefusedExactly(run, [actor, login], identityCause);
+});
+
+test('F-246-5: an identity read with no row is refused with the fixed words', async () => {
+  const run = await runWithFake({ connect: done, readIdentity: () => Promise.resolve({ rows: [] }), query: answered, end: done });
+  assertRefusedExactly(run, ['invented_login_f2465'], identityCause);
 });
