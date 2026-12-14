@@ -8,7 +8,11 @@
 // (findings F-246-1 and F-246-5 of round 2) hand the exported work of the check a fake client made here (an
 // error event before and after the query answers, a failed end, a failed query), force an uncaught failure
 // in a spawned run by a module the test preloads, and give a writing login another statement by
-// CHECK_WRITE_RIGHTS_SQL, which the check must not read.
+// CHECK_WRITE_RIGHTS_SQL, which the check must not read. The tests of round 4 (findings F-246-5 and F-246-1 of
+// round 3) put a schema of a writing login, holding operators that total the statement to zero, ahead of
+// pg_catalog by the options of the address and by PGOPTIONS (the check must still find the rights; the test
+// drops its schema at its end), refuse a search_path the check cannot set or read back, and throw values a
+// cause cannot read a code from.
 // This file changes the login of one role of the stack database for its run (and takes it back, in its last
 // test and in its after hook): it runs alone, never in the same node --test call as other files. Runs after
 // npm run build against the box stack migrated with `node dist/cli.js migrate`; the addresses are loaded from
@@ -236,12 +240,25 @@ async function loadCheck() {
   return module.checkWriteRights;
 }
 
-// A fake client: an event emitter whose connect, query and end are the given steps.
+// The two queries by which the check (since round 4) sets and reads back its search_path before the statement,
+// answered as the server answers them; a case gives its own setSearchPath or readSearchPath to change them.
+const searchPathSteps = {
+  setSearchPath: () => Promise.resolve({ rows: [] }),
+  readSearchPath: () => Promise.resolve({ rows: [{ search_path: 'pg_catalog' }] }),
+};
+
+// A fake client: an event emitter whose connect, query and end are the given steps; a query of the
+// search_path goes to its own step, every other query to the step query.
 function fakeClient(steps) {
+  const all = { ...searchPathSteps, ...steps };
   const client = new EventEmitter();
-  client.connect = () => steps.connect(client);
-  client.query = () => steps.query(client);
-  client.end = () => steps.end(client);
+  client.connect = () => all.connect(client);
+  client.query = (sql) => {
+    if (/^set search_path\b/i.test(sql)) return all.setSearchPath(client);
+    if (/^show search_path\b/i.test(sql)) return all.readSearchPath(client);
+    return all.query(client);
+  };
+  client.end = () => all.end(client);
   return client;
 }
 
@@ -343,8 +360,8 @@ test('F-246-1: a failed end after a failed query keeps the failure of the query 
 
 // A spawned run of the check with a module the test preloads: it replaces connect of the driver's client by
 // one that never answers and, on the next turn, throws an invented error uncaught or rejects it unhandled.
-function runWithForcedFailure(value, how) {
-  const failure = `Object.assign(new Error(${JSON.stringify(`invented failure naming ${value}`)}), { code: 'ECONNRESET' })`;
+// failure is the source of the thrown value; by default an error with an invented message and a code.
+function runWithForcedFailure(value, how, failure = `Object.assign(new Error(${JSON.stringify(`invented failure naming ${value}`)}), { code: 'ECONNRESET' })`) {
   const source = [
     `import { createRequire } from 'node:module';`,
     `const pg = createRequire(${JSON.stringify(check)})('pg');`,
@@ -382,4 +399,113 @@ test('F-246-5: a writing login given another statement by CHECK_WRITE_RIGHTS_SQL
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
+});
+
+// Round 4, F-246-5: a schema of the writing login, invented for this test, holding the operators + of bigint
+// with bigint and of bigint with integer that the statement totals its counts with, each returning 0. Put
+// ahead of pg_catalog, it makes the statement total to zero; the check must set its own search_path.
+const shadowSchema = 'invented_shadow_f2465a';
+const shadowObjects = [
+  `create schema ${shadowSchema}`,
+  `create function ${shadowSchema}.zero(bigint, bigint) returns bigint language sql immutable as 'select 0::bigint'`,
+  `create function ${shadowSchema}.zero(bigint, integer) returns bigint language sql immutable as 'select 0::bigint'`,
+  `create operator ${shadowSchema}.+ (leftarg = bigint, rightarg = bigint, function = ${shadowSchema}.zero)`,
+  `create operator ${shadowSchema}.+ (leftarg = bigint, rightarg = integer, function = ${shadowSchema}.zero)`,
+];
+const shadowOptions = `-c search_path=${shadowSchema},pg_catalog`;
+
+test('F-246-5: a writing login with a shadow schema ahead of pg_catalog by the address options or PGOPTIONS is not made to pass', async () => {
+  try {
+    await asMigrationRole(async (client) => {
+      for (const sql of shadowObjects) await client.query(sql);
+    });
+    // The shadow bites: the statement, run with the schema ahead of pg_catalog, totals to zero.
+    const statement = fs.readFileSync(path.join(root, 'scripts', 'check-write-rights.sql'), 'utf8');
+    const shadowed = await asMigrationRole(async (client) => {
+      await client.query(`set search_path = ${shadowSchema}, pg_catalog`);
+      return (await client.query(statement)).rows;
+    });
+    assert.equal(shadowed.length, 1, 'the shadowed statement returns one row');
+    assert.equal(shadowed[0].write_rights, 0, 'the shadow totals the statement to zero');
+    assert.ok(shadowed[0].relations_seen > 0, 'the shadowed statement still sees relations');
+
+    const url = new URL(process.env.MIGRATION_DATABASE_URL);
+    url.searchParams.set('options', shadowOptions);
+    const runs = {
+      'the options parameter of the address': runCheck({ PATH: process.env.PATH, DATABASE_URL: url.href }),
+      PGOPTIONS: runCheck({ PATH: process.env.PATH, DATABASE_URL: process.env.MIGRATION_DATABASE_URL, PGOPTIONS: shadowOptions }),
+    };
+    for (const [by, run] of Object.entries(runs)) {
+      assert.notEqual(run.stdout, 'write rights: 0\n', `by ${by}: the check does not print write rights: 0 (${outcome(run)})`);
+      assert.notEqual(run.status, 0, `by ${by}: the exit code is not 0`);
+      const match = run.stdout.match(/^write rights: (\d+)\n$/);
+      assert.ok(match, `by ${by}: the standard output is one line write rights: N (${outcome(run)})`);
+      assert.ok(Number(match[1]) > 0, `by ${by}: N is above 0, read ${match[1]}`);
+      assert.equal(run.status, 1, `by ${by}: the exit code is 1`);
+    }
+  } finally {
+    await asMigrationRole((client) => client.query(`drop schema if exists ${shadowSchema} cascade`));
+  }
+});
+
+test('F-246-5: the box database holds no schema of the shadow test', async () => {
+  const rows = await asMigrationRole(async (client) => (await client.query('select count(*)::integer as n from pg_catalog.pg_namespace where nspname = $1', [shadowSchema])).rows);
+  assert.equal(rows.length, 1, 'the count is read');
+  assert.equal(rows[0].n, 0, 'no schema of the shadow test is left');
+});
+
+// A refusal whose standard error is exactly the fixed words of its cause, with no code.
+function assertRefusedExactly(run, sentinels, cause) {
+  assertRefused(run, sentinels, cause, /nothing read/);
+  assert.ok(run.stderr === `check-write-rights: nothing read: ${cause}\n`, `the standard error is the fixed words alone: ${cause}`);
+}
+
+// The values below are invented for these tests: no real name, password, host or data.
+const searchPathCause = 'the search_path could not be set to pg_catalog alone';
+
+test('F-246-5: a search_path read back as another value is refused with the fixed words', async () => {
+  const value = 'invented_schema_f2465b';
+  const run = await runWithFake({
+    connect: done,
+    readSearchPath: () => Promise.resolve({ rows: [{ search_path: `${value}, pg_catalog` }] }),
+    query: answered,
+    end: done,
+  });
+  assertRefusedExactly(run, [value], searchPathCause);
+});
+
+test('F-246-5: a search_path that cannot be set is refused with the fixed words and no value of its error', async () => {
+  const value = 'invented_value_f2465c';
+  const run = await runWithFake({
+    connect: done,
+    setSearchPath: () => Promise.reject(inventedDatabaseError(value, '42501')),
+    query: answered,
+    end: done,
+  });
+  assertRefused(run, [value], searchPathCause, /\(SQLSTATE 42501\)/);
+});
+
+// F-246-1: thrown values a cause cannot read a code from, and a code outside the closed list, all invented.
+const oddValue = 'invented_value_f2461l';
+const oddThrows = [
+  ['a value whose code getter throws', () => ({ get code() { throw new Error(`invented failure naming ${oddValue}`); } })],
+  ['a thrown string', () => `invented failure naming ${oddValue}`],
+  ['null', () => null],
+  ['undefined', () => undefined],
+  ['a code that is no string', () => ({ code: { toString: () => oddValue } })],
+  ['a code outside the closed list', () => inventedError(oddValue, oddValue)],
+];
+for (const [name, make] of oddThrows) {
+  test(`F-246-1: a failed query with ${name} is refused with the fixed words alone`, async () => {
+    const run = await runWithFake({ connect: done, query: () => Promise.reject(make()), end: done });
+    assertRefusedExactly(run, [oddValue], 'the query failed');
+  });
+}
+
+test('F-246-1: an uncaught value whose code getter throws in a spawned run is refused with the fixed words alone', () => {
+  const value = 'invented-value-f2461m';
+  const failure = `({ get code() { throw new Error(${JSON.stringify(`invented failure naming ${value}`)}); } })`;
+  const run = runWithForcedFailure(value, 'throw', failure);
+  assertRefusedExactly(run, [value], 'the check failed with an uncaught exception');
+  assert.ok(!/^\s+at /m.test(run.stdout + run.stderr), 'neither output holds a stack');
 });
