@@ -4,7 +4,11 @@
 // for the run, it prints write rights: 0 and exits 0 (AC-1); that login is refused an insert, an update and
 // a delete on public.items (AC-3); and the login is taken away again at the end. The tests F-246-1 (finding
 // F-246-1 of round 1) run the check on a malformed address, an unreachable host, a refused sign-in and a
-// failed query, each with invented values, and find none of them in its standard error.
+// failed query, each with invented values, and find none of them in its standard error. The tests of round 3
+// (findings F-246-1 and F-246-5 of round 2) hand the exported work of the check a fake client made here (an
+// error event before and after the query answers, a failed end, a failed query), force an uncaught failure
+// in a spawned run by a module the test preloads, and give a writing login another statement by
+// CHECK_WRITE_RIGHTS_SQL, which the check must not read.
 // This file changes the login of one role of the stack database for its run (and takes it back, in its last
 // test and in its after hook): it runs alone, never in the same node --test call as other files. Runs after
 // npm run build against the box stack migrated with `node dist/cli.js migrate`; the addresses are loaded from
@@ -13,6 +17,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -223,14 +228,157 @@ test('F-246-1: a refused sign-in is refused with no name or password in the stan
   assertRefusedWithout({ PATH: process.env.PATH, DATABASE_URL: url.href }, [name, password], 'the sign-in was refused', /\(SQLSTATE 28(000|P01)\)/);
 });
 
-test('F-246-1: a failed query is refused with no value of its error in the standard error', () => {
+// Round 3: the exported work of the check, handed a fake client made in the test. The check must export it;
+// importing the check runs no check.
+async function loadCheck() {
+  const module = await import(new URL('../scripts/check-write-rights.mjs', import.meta.url).href);
+  assert.equal(typeof module.checkWriteRights, 'function', 'the check exports checkWriteRights');
+  return module.checkWriteRights;
+}
+
+// A fake client: an event emitter whose connect, query and end are the given steps.
+function fakeClient(steps) {
+  const client = new EventEmitter();
+  client.connect = () => steps.connect(client);
+  client.query = () => steps.query(client);
+  client.end = () => steps.end(client);
+  return client;
+}
+
+// The outcome of the exported work over a fake client, in the form of a spawned run: status, stdout, stderr.
+async function runWithFake(steps) {
+  const checkWriteRights = await loadCheck();
+  return checkWriteRights('postgres://invented-host-f2461.invalid:5432/invented_db', () => fakeClient(steps));
+}
+
+// The values below are invented for these tests: no real name, password, host or data.
+const goodRows = { rows: [{ write_rights: 0, relations_seen: 3 }] };
+const answered = () => Promise.resolve(goodRows);
+const done = () => Promise.resolve();
+const never = () => new Promise(() => {});
+const inventedError = (value, code) => Object.assign(new Error(`invented failure naming ${value}`), { code });
+function inventedDatabaseError(value, code) {
+  const error = new pg.DatabaseError(`invented failure naming ${value}`, 0, 'error');
+  error.code = code;
+  return error;
+}
+
+// The assertions of assertRefusedWithout on an outcome, the invented values looked for on both outputs.
+function assertRefused(run, sentinels, cause, code) {
+  assert.ok(sentinels.length > 0, 'the case has invented values to look for');
+  assert.equal(run.status, 2, 'the exit code is 2');
+  assert.ok(!run.stdout.includes('write rights'), 'the standard output holds no write rights line');
+  sentinels.forEach((sentinel, index) => {
+    assert.ok(!run.stdout.includes(sentinel), `the standard output holds invented value ${index + 1} of ${sentinels.length}`);
+    assert.ok(!run.stderr.includes(sentinel), `the standard error holds invented value ${index + 1} of ${sentinels.length}`);
+  });
+  assert.ok(run.stderr.includes(`check-write-rights: nothing read: ${cause}`), `the standard error names the cause: ${cause}`);
+  assert.match(run.stderr, code, 'the standard error names the code of the error');
+}
+
+// REPLACED in round 3 (the variable CHECK_WRITE_RIGHTS_SQL is gone): the failure comes from a fake client.
+test('F-246-1: a failed query is refused with no value of its error in the standard error', async () => {
   const value = 'invented_value_f2461d';
+  const run = await runWithFake({ connect: done, query: () => Promise.reject(inventedDatabaseError(value, '22P02')), end: done });
+  assertRefused(run, [value], 'the query failed', /\(SQLSTATE 22P02\)/);
+});
+
+test('F-246-1: a client error event before the query answers is refused with no value of it on either output', async () => {
+  const value = 'invented_value_f2461e';
+  const run = await runWithFake({
+    connect: done,
+    query: (client) => {
+      setImmediate(() => client.emit('error', inventedError(value, 'ECONNRESET')));
+      return never();
+    },
+    end: done,
+  });
+  assertRefused(run, [value], 'the connection reported an error', /\(code ECONNRESET\)/);
+});
+
+test('F-246-1: a client error event after the query answered is refused and prints no write rights line', async () => {
+  const value = 'invented_value_f2461f';
+  const run = await runWithFake({
+    connect: done,
+    query: (client) => {
+      const answer = answered();
+      answer.then(() => client.emit('error', inventedError(value, 'ECONNRESET')));
+      return answer;
+    },
+    end: done,
+  });
+  assertRefused(run, [value], 'the connection reported an error', /\(code ECONNRESET\)/);
+});
+
+test('F-246-1: a client error event while the client ends is refused and prints no write rights line', async () => {
+  const value = 'invented_value_f2461g';
+  const run = await runWithFake({
+    connect: done,
+    query: answered,
+    end: (client) => {
+      client.emit('error', inventedError(value, 'ECONNRESET'));
+      return done();
+    },
+  });
+  assertRefused(run, [value], 'the connection reported an error', /\(code ECONNRESET\)/);
+});
+
+test('F-246-1: a failed end after a good query is refused with no value of its error on either output', async () => {
+  const value = 'invented_value_f2461h';
+  const run = await runWithFake({ connect: done, query: answered, end: () => Promise.reject(inventedError(value, 'EPIPE')) });
+  assertRefused(run, [value], 'the connection could not be closed', /\(code EPIPE\)/);
+});
+
+test('F-246-1: a failed end after a failed query keeps the failure of the query as the cause', async () => {
+  const queryValue = 'invented_value_f2461i';
+  const endValue = 'invented_value_f2461j';
+  const run = await runWithFake({
+    connect: done,
+    query: () => Promise.reject(inventedDatabaseError(queryValue, '42501')),
+    end: () => Promise.reject(inventedError(endValue, 'EPIPE')),
+  });
+  assertRefused(run, [queryValue, endValue], 'the query failed', /\(SQLSTATE 42501\)/);
+  assert.ok(!run.stderr.includes('could not be closed'), 'the failed end does not replace the cause');
+});
+
+// A spawned run of the check with a module the test preloads: it replaces connect of the driver's client by
+// one that never answers and, on the next turn, throws an invented error uncaught or rejects it unhandled.
+function runWithForcedFailure(value, how) {
+  const failure = `Object.assign(new Error(${JSON.stringify(`invented failure naming ${value}`)}), { code: 'ECONNRESET' })`;
+  const source = [
+    `import { createRequire } from 'node:module';`,
+    `const pg = createRequire(${JSON.stringify(check)})('pg');`,
+    'pg.Client.prototype.connect = function () {',
+    how === 'throw' ? `  setTimeout(() => { throw ${failure}; });` : `  setTimeout(() => { Promise.reject(${failure}); });`,
+    '  return new Promise(() => {});',
+    '};',
+  ].join('\n');
+  const env = { PATH: process.env.PATH, DATABASE_URL: `postgres://${value}:${value}@${value}.invalid:5432/invented_db` };
+  return spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(source)}`, check], { cwd: root, encoding: 'utf8', timeout: 60_000, env });
+}
+
+for (const [how, words] of [['throw', 'an uncaught exception'], ['reject', 'an unhandled rejection']]) {
+  test(`F-246-1: ${words} in a spawned run is refused with no value of it and no stack on either output`, () => {
+    const value = `invented-value-f2461k-${how}`;
+    const run = runWithForcedFailure(value, how);
+    assertRefused(run, [value], `the check failed with ${words}`, /\(code ECONNRESET\)/);
+    assert.ok(!/^\s+at /m.test(run.stdout + run.stderr), 'neither output holds a stack');
+  });
+}
+
+test('F-246-5: a writing login given another statement by CHECK_WRITE_RIGHTS_SQL is still read by the statement of the check', () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'check-write-rights-'));
   try {
-    const statementFile = path.join(folder, 'failing.sql');
-    fs.writeFileSync(statementFile, `select '${value}'::integer as write_rights, 1 as relations_seen`);
-    const env = { PATH: process.env.PATH, DATABASE_URL: process.env.DATABASE_URL, CHECK_WRITE_RIGHTS_SQL: statementFile };
-    assertRefusedWithout(env, [value], 'the query failed', /\(SQLSTATE 22P02\)/);
+    const statementFile = path.join(folder, 'zero.sql');
+    fs.writeFileSync(statementFile, 'select 0::integer as write_rights, 1::integer as relations_seen');
+    const env = { PATH: process.env.PATH, DATABASE_URL: process.env.MIGRATION_DATABASE_URL, CHECK_WRITE_RIGHTS_SQL: statementFile };
+    const run = runCheck(env);
+    assert.notEqual(run.stdout, 'write rights: 0\n', `the check does not print write rights: 0 (${outcome(run)})`);
+    assert.notEqual(run.status, 0, 'the exit code is not 0');
+    const match = run.stdout.match(/^write rights: (\d+)\n$/);
+    assert.ok(match, `the standard output is one line write rights: N (${outcome(run)})`);
+    assert.ok(Number(match[1]) > 0, `N is above 0, read ${match[1]}`);
+    assert.equal(run.status, 1, 'the exit code is 1');
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
