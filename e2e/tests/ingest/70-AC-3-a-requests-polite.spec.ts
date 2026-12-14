@@ -73,6 +73,10 @@ test(
 
     // When: a second start for the same run date
     const second = ingest(runDate);
+    const firstRunId = first.report?.run_id;
+    expect(typeof firstRunId === 'string' && firstRunId.length > 0, 'prerequisite (1): the first run reports a nonempty run id').toBe(true);
+    expect(second.exitCode, `prerequisite (2): the second start exits 0: ${second.stderr}`).toBe(0);
+    expect(second.report, 'prerequisite (2): the second start prints its run report').toBeDefined();
     expect(second.report?.run_id, 'prerequisite (2): the second start reports the run of the date').toBe(first.report?.run_id);
 
     // Then: it adds no request
