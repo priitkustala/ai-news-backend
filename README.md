@@ -67,6 +67,9 @@ The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<ru
 
    ```
    docker run -d --name restore-rehearsal -e POSTGRES_PASSWORD="$REHEARSAL_PASSWORD" -e POSTGRES_HOST=/var/run/postgresql -e POSTGRES_DB=postgres supabase/postgres:17.11.0.003@sha256:7374d196da7e301512cc5329e18040e0f7bb856287b323777cdadecccbc6c7e4 postgres -c config_file=/etc/postgresql/postgresql.conf
+   ```
+
+   ```
    docker exec restore-rehearsal pg_isready -U postgres -h localhost
    ```
 
