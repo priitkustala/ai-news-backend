@@ -73,10 +73,10 @@ The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<ru
    docker exec restore-rehearsal pg_isready -U postgres -h localhost
    ```
 
-4. Create the one role the migrations create and the backup grants to that the image does not carry (`anon` and `authenticated` come with the image), in the form the migration uses:
+4. Create the two roles the migrations create and the backup grants to that the image does not carry (`anon` and `authenticated` come with the image), in the form the migrations use:
 
    ```
-   docker exec -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1 -c 'create role ingest_job nologin noinherit'
+   docker exec -e PGPASSWORD="$REHEARSAL_PASSWORD" restore-rehearsal psql -U supabase_admin -h localhost -d postgres -v ON_ERROR_STOP=1 -c 'create role ingest_job nologin noinherit' -c 'create role backup_reader nologin noinherit bypassrls'
    ```
 
 5. Restore the backup. It must end without an error line. The image already has the schema `public`, so the one line of the dump that creates it is dropped; any other error still stops the restore:
