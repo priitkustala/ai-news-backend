@@ -4,10 +4,14 @@
 // app_private. It prints no name, no address and no data.
 // Input: the environment variable DATABASE_URL only, the address of the login to check; connect timeout
 // 10 seconds. The statement is always the file beside this one: no variable, argument or file of the caller
-// can change what the check asks the database (finding F-246-5 of round 2).
+// can change what the check asks the database (finding F-246-5 of round 2). Before the statement the check
+// sets the search_path of its session to pg_catalog alone and reads it back, so that no schema of the login
+// stands ahead of the catalog for the unqualified names of the statement, whatever the options of the
+// address or PGOPTIONS say (finding F-246-5 of round 3).
 // Exit codes: 0 when N is 0; 1 when N is above 0; 2 when nothing could be read (DATABASE_URL unset or
-// empty, the address unreadable, the connect, the sign-in or the query failed, no row, a value not a whole
-// number, no relation seen, the client reported an error or could not be closed, or the check failed
+// empty, the address unreadable, the connect, the sign-in, the search_path or the query failed, no row, a
+// value not a whole number, no relation seen, the client reported an error or could not be closed, or the
+// check failed
 // uncaught): then no write rights line is printed and standard error names the cause in the words of this
 // check, with the code of the error when it has one, never the text of the error: a message of the driver
 // or the server can hold a name, an address or data (finding F-246-1).
@@ -23,6 +27,7 @@ const causes = {
   statement: 'the SQL file cannot be read',
   address: 'the address cannot be read as an address',
   connect: 'the connection failed',
+  searchPath: 'the search_path could not be set to pg_catalog alone',
   signIn: 'the sign-in was refused',
   query: 'the query failed',
   client: 'the connection reported an error',
@@ -43,22 +48,37 @@ class Failure extends Error {
   }
 }
 
-// The code of an error as it may be printed: a SQLSTATE of the server, or a short code of the driver or
-// of node (letters, digits and underscores); null for anything else.
+// The codes of the driver and of node this check prints; any other code is not printed.
+const printedCodes = [
+  'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET', 'EPIPE', 'EHOSTUNREACH', 'ENETUNREACH',
+  'ENOENT', 'ERR_INVALID_URL',
+];
+
+// The code of an error as it may be printed: a SQLSTATE of the server, or a code of printedCodes; null for
+// anything else, and for any thrown value whose code cannot be read (finding F-246-1 of round 3).
 function codeOf(error) {
-  const code = error?.code;
-  if (typeof code !== 'string') return null;
-  if (error instanceof pg.DatabaseError && /^[0-9A-Z]{5}$/.test(code)) return `SQLSTATE ${code}`;
-  if (/^[A-Za-z0-9_]{1,40}$/.test(code)) return `code ${code}`;
-  return null;
+  try {
+    const code = error?.code;
+    if (typeof code !== 'string') return null;
+    if (error instanceof pg.DatabaseError && /^[0-9A-Z]{5}$/.test(code)) return `SQLSTATE ${code}`;
+    return printedCodes.includes(code) ? `code ${code}` : null;
+  } catch {
+    // The design: a code that cannot be read (a getter that throws) is no code; the cause stays the words.
+    return null;
+  }
 }
 
 // The cause printed for a failure: the words of its kind and the code of the error behind it, never the
 // message of that error.
 function causeOf(error) {
-  const failure = error instanceof Failure ? error : new Failure('unexpected', error);
-  const code = codeOf(failure.cause);
-  return code ? `${failure.message} (${code})` : failure.message;
+  try {
+    const failure = error instanceof Failure ? error : new Failure('unexpected', error);
+    const code = codeOf(failure.cause);
+    return code ? `${failure.message} (${code})` : failure.message;
+  } catch {
+    // The design: a thrown value that cannot even be told apart from a Failure gets the fixed words alone.
+    return causes.unexpected;
+  }
 }
 
 // A refused connect is a refused sign-in when the server answers with a SQLSTATE of class 28.
@@ -107,6 +127,14 @@ async function step(promise, watch, kindOf) {
   }
 }
 
+// Sets the search_path of the session to pg_catalog alone and reads it back; a failed setting or another
+// value read back is thrown as a Failure of kind searchPath.
+async function resolveInCatalog(client, watch) {
+  await step(client.query('set search_path = pg_catalog'), watch, () => 'searchPath');
+  const { rows } = await step(client.query('show search_path'), watch, () => 'searchPath');
+  if (rows.length !== 1 || rows[0].search_path !== 'pg_catalog') throw new Failure('searchPath');
+}
+
 // Runs the statement over one client and ends it. The first failure is thrown as a Failure of its kind: a
 // failed connect (nothing to end then), a failed query, an error event of the client until it has ended
 // (also after the query answered), or a failed end after a good query; a failed end after a failure keeps
@@ -118,6 +146,7 @@ async function readRows(makeClient, address, statement) {
   let failure = null;
   let rows;
   try {
+    await resolveInCatalog(client, watch);
     rows = (await step(client.query(statement), watch, () => 'query')).rows;
   } catch (error) {
     failure = error;
