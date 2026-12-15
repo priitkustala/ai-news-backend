@@ -1,7 +1,8 @@
 # priitkustala/ai-news-backend#72 (WB-1): the weekly encrypted backup of the production database.
 # Runs on Mondays at 03:00 UTC by the schedule, which GitHub runs from main only, or when the owner starts it by hand; no agent starts, approves or reruns it.
-# Its three steps are the checkout, dump and upload steps of deploy-database.yml copied line for line and kept equal by test/backup-workflow.test.mjs; this file sets no DRY_RUN, so their condition on it always holds.
+# Its checkout, dump and upload steps are those of deploy-database.yml copied line for line and kept equal by test/backup-workflow.test.mjs; this file sets no DRY_RUN, so their condition on it always holds.
 # The database secret is an environment secret the owner sets, never in a file.
+# priitkustala/ai-news#247 (BKR-2): the job runs in the environment backup (no approval step, runs of main only; Decisions row 1513), whose secret is the address of the backup reading role; the step check stops the run before the dump unless that login holds no write right.
 name: backup database
 
 on:
@@ -20,13 +21,19 @@ jobs:
   backup:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: production
+    environment: backup
     env:
       MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: check
+        shell: bash
+        run: |
+          node --version
+          npm ci --ignore-scripts --omit=dev
+          DATABASE_URL="$MIGRATION_DATABASE_URL" node scripts/check-write-rights.mjs
       - name: dump
         if: env.DRY_RUN != 'true'
         env:
