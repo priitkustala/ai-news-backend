@@ -1,0 +1,12 @@
+# priitkustala/ai-news-backend#87: the GitHub Actions runner of the workflow ingest-laptop, in one container on the laptop of the
+# owner (README.md beside this file). The volume keeps the registration of the runner and its own updates.
+name: ai-news-laptop-runner
+services:
+  laptop-runner:
+    image: ghcr.io/actions/actions-runner:2.338.2@sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300
+    command: ./run.sh
+    restart: unless-stopped
+    volumes:
+      - runner-state:/home/runner
+volumes:
+  runner-state:

@@ -1,0 +1,70 @@
+# priitkustala/ai-news-backend#87: the ingest of the sources marked runner laptop, run by GitHub Actions on the self-hosted
+# runner in one Docker container on the laptop of the owner (laptop-runner/README.md): their sites refuse the cloud runner.
+# A copy of ingest.yml: test/laptop-workflow.test.mjs holds every line but five places equal. Its secrets are those of ingest.yml.
+# One scheduled start a day at 05:17 UTC; a start that finds the laptop off waits for it, and fails after 24 hours.
+name: ingest-laptop
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_date:
+        type: string
+        required: false
+        description: the run date YYYY-MM-DD, empty means today in UTC
+      dry_run:
+        type: boolean
+        default: true
+        description: write nothing
+  schedule:
+    - cron: '17 5 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ingest-laptop
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: [self-hosted, laptop-ingest]
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+      RUN_DATE: ${{ inputs.run_date }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: connection check (before)
+        run: |
+          node --input-type=module -e "import pg from 'pg'; const client = new pg.Client({ connectionString: process.env.DATABASE_URL }); await client.connect(); const result = await client.query('select current_user as role, (select count(*) from public.ingestion_runs)::integer as ingestion_runs, (select count(*) from public.items)::integer as items'); console.log(JSON.stringify(result.rows[0])); await client.end();"
+      - name: session check
+        run: |
+          node --input-type=module -e "import pg from 'pg'; const a = new pg.Client({ connectionString: process.env.DATABASE_URL }); const b = new pg.Client({ connectionString: process.env.DATABASE_URL }); await a.connect(); await a.query('begin'); const first = (await a.query('select pg_backend_pid() as pid')).rows[0].pid; await a.query('commit'); await b.connect(); await b.query('begin'); await b.query('select 1'); await a.query('begin'); const second = (await a.query('select pg_backend_pid() as pid')).rows[0].pid; await a.query('commit'); await b.query('commit'); await a.end(); await b.end(); const line = first === second ? 'session check: SAME' : 'session check: DIFFERENT'; console.log(line); if (first !== second) process.exit(1);"
+      - name: ingest
+        run: |
+          set -o pipefail
+          run_date="${RUN_DATE:-$(date -u +%F)}"
+          dry_run_flag=""
+          if [ "$DRY_RUN" = "true" ]; then dry_run_flag="--dry-run"; fi
+          node dist/cli.js ingest "$run_date" --runner laptop $dry_run_flag | tee "$RUNNER_TEMP/ingest-report.json"
+      - name: digest
+        if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        env:
+          DIGEST_API_KEY: ${{ secrets.DIGEST_API_KEY }}
+        run: node dist/cli.js digest
+      - name: connection check (after)
+        run: |
+          node --input-type=module -e "import pg from 'pg'; const client = new pg.Client({ connectionString: process.env.DATABASE_URL }); await client.connect(); const result = await client.query('select current_user as role, (select count(*) from public.ingestion_runs)::integer as ingestion_runs, (select count(*) from public.items)::integer as items'); console.log(JSON.stringify(result.rows[0])); await client.end();"
+      - name: file source bugs
+        if: ${{ always() && (github.event_name == 'schedule' || inputs.dry_run == false) }}
+        env:
+          SOURCE_BUG_TOKEN: ${{ secrets.SOURCE_BUG_TOKEN }}
+        run: node dist/cli.js file-source-bugs "$RUNNER_TEMP/ingest-report.json"
