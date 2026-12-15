@@ -30,6 +30,8 @@ export type SourceRow = {
   source_weight?: number;
   // Every post of the source counts as AI news (priitkustala/ai-news-backend#68); false when absent.
   ai_only?: boolean;
+  // The feed shows a story of the source only with a page summary (priitkustala/ai-news#249); false when absent.
+  content_review?: boolean;
 };
 
 export type ItemRow = {
@@ -635,6 +637,8 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   '191-AC-3': (ctx) => digestSet(ctx, Array.from({ length: 6 }, () => 'long')),
   '191-AC-4': (ctx) => digestSet(ctx, ['long', 'long'], { attempts: { 1: 4, 2: 5 } }),
   '191-AC-5': (ctx) => digestSet(ctx, ['long']),
+  // priitkustala/ai-news#249 rows: a community story is shown only when its article passes a content review.
+  '249-AC-1': (ctx) => communityReviewSet(ctx),
   digests: (ctx) => storedDigests(ctx),
   // priitkustala/ai-news-frontend#77 (PSS-1): a phone page that must never grow wider than the screen.
   'long-words': (ctx) => longWords(ctx),
@@ -1020,6 +1024,39 @@ function lobstersSet(ctx: SeedContext): Extra {
     sources: [lobsters],
     adjust: (set) => { set.items = []; },
     manifest: () => ({ source_id: lobsters.id, titles: LOBSTERS_TITLES.map((title, index) => `${ctx.run}-${index + 1} ${title}`) }),
+  };
+}
+
+// 249-AC-1 (priitkustala/ai-news#249), in the form of lobstersSet: the marked source fixture-community on
+// fixtures/feeds/community-review.xml (eight stories) and the unmarked source fixture-plain on
+// fixtures/feeds/community-plain.xml (four stories), both AI-only, feed-summary, Other and weight 1, their
+// feeds four hours old in whole seconds. Only the set's own sources and items stay, so that no page outside
+// the box is asked for. Two items are stored, with no digest: later of fixture-community (published at the
+// feeds' time) at the address of later in community-plain.xml, and kept of fixture-plain (published an hour
+// ago) at the address of kept in community-review.xml; the ingest then meets a copy of each from the other
+// source.
+function communityReviewSet(ctx: SeedContext): Extra {
+  const at = new Date(Math.floor((ctx.now.getTime() - 4 * HOUR) / 1000) * 1000);
+  const fields: Partial<SourceRow> = { source_type: 'feed', ai_only: true, default_categories: ['other'], source_weight: 1 };
+  const community = source('fixture-community', 'Fixture community source',
+    fixtureFeed(ctx, 'community-review.xml', { at: at.toISOString() }), { ...fields, content_review: true });
+  const plain = source('fixture-plain', 'Fixture plain source', fixtureFeed(ctx, 'community-plain.xml', { at: at.toISOString() }), fields);
+  const stored = (owner: SourceRow, slug: string, words: string, publishedAt: string): ItemRow => {
+    const url = `${ctx.fixtures}/digest-pages/long/${ctx.run}-${slug}.html`;
+    return { ...item(owner, `${ctx.run}-${slug}`, `${ctx.run}-${slug} ${words}`, 'other', publishedAt), id: itemId(url), canonical_url: url };
+  };
+  const items = [
+    stored(community, 'later', 'a made-up port authority tests an AI planner for cargo cranes', at.toISOString()),
+    stored(plain, 'kept', 'an invented clinic pilots an AI scheduler for night shifts', ago(ctx, HOUR)),
+  ];
+  return {
+    sources: [community, plain],
+    items,
+    adjust: (set) => {
+      set.sources = [community, plain];
+      set.items = items;
+    },
+    manifest: () => ({ community_source_id: community.id, plain_source_id: plain.id }),
   };
 }
 

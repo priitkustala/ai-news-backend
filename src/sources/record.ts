@@ -7,7 +7,8 @@
 // the one default the sources table gives it: db/migrations/0001_exposed_schema.sql lines 31
 // (source_type feed), 32 (community, nullable), 33 (default_categories empty), 34 (source_weight
 // 1), 35 (image_policy placeholder) and 37 (display_policy title-link), and
-// db/migrations/0018_source_runner.sql line 20 (runner cloud). Values are only type-checked: a
+// db/migrations/0018_source_runner.sql line 20 (runner cloud); the two flags ai_only and content_review
+// read false, the defaults of 0021_source_ai_only.sql and 0024_source_content_review.sql. Values are only type-checked: a
 // text outside the table's check (config/sources.json uses the source_type page) passes.
 import { isRunner, RUNNERS, type Runner } from '../ingest/ingest.js';
 
@@ -26,6 +27,8 @@ export type SourceRecord = {
   image_policy: string;
   // Every post of the source counts as AI news (priitkustala/ai-news-backend#68).
   ai_only: boolean;
+  // The feed shows a story of the source only with a summary from its page (priitkustala/ai-news#249).
+  content_review: boolean;
   // The saved feed lines of a sample source; null for the other envelopes.
   feed: string[] | null;
   // The feed address of a sources-file or seed source; null for a sample source.
@@ -78,11 +81,19 @@ function checkTextFields(s: Fields, id: string): void {
   }
 }
 
-// The other optional fields: the weight, the nullable community and the AI-only flag.
+// The other optional fields: the weight and the nullable community.
 function checkValueFields(s: Fields, id: string): void {
   if (s.source_weight !== undefined && typeof s.source_weight !== 'number') throw new SourceRecordError(`source ${id}: source_weight must be a number`);
   if (s.community !== undefined && s.community !== null && !isText(s.community)) throw new SourceRecordError(`source ${id}: community must be text`);
-  if (s.ai_only !== undefined && typeof s.ai_only !== 'boolean') throw new SourceRecordError(`source ${id}: ai_only must be true or false`);
+}
+
+// The two flags of a source, checked and read: a present value that is not true or false is refused,
+// an absent one reads as the table's default false (ai_only 0021, content_review 0024).
+function readFlags(s: Fields, id: string): Pick<SourceRecord, 'ai_only' | 'content_review'> {
+  for (const field of ['ai_only', 'content_review'] as const) {
+    if (s[field] !== undefined && typeof s[field] !== 'boolean') throw new SourceRecordError(`source ${id}: ${field} must be true or false`);
+  }
+  return { ai_only: s.ai_only === true, content_review: s.content_review === true };
 }
 
 export function readSourceRecord(entry: unknown, index: number, envelope: SourceEnvelope): SourceRecord {
@@ -91,6 +102,7 @@ export function readSourceRecord(entry: unknown, index: number, envelope: Source
   const feed = readFeed(s, id, envelope);
   checkTextFields(s, id);
   checkValueFields(s, id);
+  const flags = readFlags(s, id);
   return {
     id,
     // The table has no default for name (not null); the id is the name a source without one shows.
@@ -109,8 +121,8 @@ export function readSourceRecord(entry: unknown, index: number, envelope: Source
     community: (s.community as string | null | undefined) ?? null,
     // The table's default image policy (0001 line 35): no image is shown from the source.
     image_policy: (s.image_policy as string | undefined) ?? 'placeholder',
-    // The table's default (0021_source_ai_only.sql): a general source, kept by AI keyword only.
-    ai_only: (s.ai_only as boolean | undefined) ?? false,
+    // The flags; absent: a general source, kept by AI keyword only and shown with or without a summary.
+    ...flags,
     ...feed,
   };
 }

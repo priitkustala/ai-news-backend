@@ -15,6 +15,7 @@ A source is one row in `config/sources.json`, in the list under the key `sources
 - `source_weight`: a positive number.
 - `runner` (optional): `cloud` (the scheduled cloud job; the default when absent) or `laptop`.
 - `ai_only` (optional): `true` marks an AI-only source, where every post counts as AI news. `false` or no `ai_only` means a general source, where only titles with an AI keyword count (a `reddit` source is AI-only by its kind, as before). A present value that is not `true` or `false` is refused before any connection.
+- `content_review` (optional): `true` marks a community source, whose stories the feed shows only while they hold a summary the app wrote from the article page itself (not one from the title and feed text, marked `[...]`, and not none); for such a source the summary step also asks the model to answer NONE for a page that is not AI news. `false` or no `content_review` shows every story as before. It is `true` for `hacker-news` and `lobsters-ai`. A present value that is not `true` or `false` is refused before any connection.
 
 After the owner merges the pull request with the new row, the owner starts the workflow deploy database by hand in Actions on main: it applies the pending migrations and then loads the list. A new kind of source is code and comes as its own item.
 
