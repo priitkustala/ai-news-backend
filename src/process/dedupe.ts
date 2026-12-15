@@ -52,12 +52,16 @@ export type ClusterCandidate = {
   source_weight: number;
   // Publication time in milliseconds, or the fetch time when the feed gave none.
   time: number;
+  // The source is marked content_review (priitkustala/ai-news#249): the feed may hide its story, so an
+  // unmarked copy represents the cluster before it.
+  content_review: boolean;
 };
 
-// The representative order of B-07: the highest source weight, then the earliest; the id
-// keeps the choice deterministic.
+// The representative order of B-07: an unmarked copy before a marked one (priitkustala/ai-news#249),
+// then the highest source weight, then the earliest; the id keeps the choice deterministic.
 export function representativeOrder(a: ClusterCandidate, b: ClusterCandidate): number {
-  return b.source_weight - a.source_weight || a.time - b.time || a.id.localeCompare(b.id);
+  return Number(a.content_review) - Number(b.content_review) || b.source_weight - a.source_weight || a.time - b.time
+    || a.id.localeCompare(b.id);
 }
 
 export type ClusterMark = { cluster_id: string; is_representative: boolean; cluster_size: number };

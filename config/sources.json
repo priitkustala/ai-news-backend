@@ -206,6 +206,7 @@
       "feed_url": "https://lobste.rs/t/ai.rss",
       "source_type": "feed",
       "ai_only": true,
+      "content_review": true,
       "default_categories": [
         "other"
       ],
@@ -217,6 +218,7 @@
       "name": "Hacker News",
       "feed_url": "https://hacker-news.firebaseio.com/v0/topstories.json",
       "source_type": "hackernews",
+      "content_review": true,
       "default_categories": [
         "other"
       ],

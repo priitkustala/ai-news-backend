@@ -83,7 +83,9 @@ const sqlState = (error: unknown) => {
   return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
 };
 
-type Source = CollectSource & { display_policy: string; default_categories: string[] | null; source_weight: number; ai_only: boolean };
+type Source = CollectSource & {
+  display_policy: string; default_categories: string[] | null; source_weight: number; ai_only: boolean; content_review: boolean;
+};
 // An item of this run; `reddit` is present on an item of a Reddit source.
 type RunItem = ItemToStore & { reddit?: RedditFields };
 type RunCounts = { fetched?: number; processed?: number; rejected?: RunReport['rejected'] } & Record<string, unknown>;
@@ -188,19 +190,21 @@ async function collectAndProcess(client: Client, sources: Source[], reddit: Redd
     if (items.length > kept.length) log(`ingest: ${items.length - kept.length} Reddit post(s) dropped as copies of feed items (OD-41)`);
     items = kept;
   }
-  // The items are stored in the representative order of B-07 (the highest source weight, then
-  // the earliest), so of two copies of one canonical address in this run the first is the winner
-  // and the later one changes nothing (see the insert below).
+  // The items are stored in the representative order of B-07 (an unmarked source before one marked
+  // content_review, then the highest source weight, then the earliest), so of two copies of one canonical
+  // address in this run the first is the winner and the later one changes nothing (see the insert below).
   const weightOf = new Map(sources.map((s) => [s.id, Number(s.source_weight)]));
+  const reviewOf = new Map(sources.map((s) => [s.id, s.content_review]));
   const candidate = (item: RunItem) => ({
-    ...item, source_weight: weightOf.get(item.source_id) ?? 0, time: item.published_at ? Date.parse(item.published_at) : Date.now(),
+    ...item, source_weight: weightOf.get(item.source_id) ?? 0, content_review: reviewOf.get(item.source_id) === true,
+    time: item.published_at ? Date.parse(item.published_at) : Date.now(),
   });
   items.sort((a, b) => representativeOrder(candidate(a), candidate(b)));
   for (const skip of collected.skipped) log(`ingest: source ${skip.source_id} skipped (${skip.reason})`);
   const feeds = collected.results.length;
   const status = feeds > 0 && sourceErrors.length === feeds ? 'failed' : sourceErrors.length > 0 ? 'partial' : 'completed';
   return {
-    status, items, weightOf, sourceErrors, rejected, requests: collected.requests, fetched, dropped, notRelevant, feeds,
+    status, items, weightOf, reviewOf, sourceErrors, rejected, requests: collected.requests, fetched, dropped, notRelevant, feeds,
     skipped: collected.skipped.length, listed,
   };
 }
@@ -258,7 +262,8 @@ export async function ingest(runDate: string, dryRun: boolean, log: (line: strin
   const lockClass = LOCK_CLASS[runner];
   return withClient('DATABASE_URL', async (client) => {
     const sources = (await client.query<Source>(
-      `select id, feed_url, source_type, display_policy, default_categories, source_weight::float8 as source_weight, ai_only
+      `select id, feed_url, source_type, display_policy, default_categories, source_weight::float8 as source_weight, ai_only,
+              content_review
          from app_private.sources where enabled and runner = $1 order by id`, [runner],
     )).rows;
     log(`ingest: run date ${runDate}, runner ${runner}, ${sources.length} enabled sources${dryRun ? ', dry run' : ''}`);
@@ -339,7 +344,11 @@ export async function ingest(runDate: string, dryRun: boolean, log: (line: strin
             // follow in applyProcessing. The Reddit fields (S-07) are source-bound too: a feed
             // copy that wins clears them. A feed copy also takes over a stored row of a Reddit
             // source whatever the weights and times (OD-41, finding F-S07-1: the Reddit copy stored
-            // first); a Reddit post never takes over a feed source's row (dropped above).
+            // first); a Reddit post never takes over a feed source's row (dropped above). The content
+            // review (priitkustala/ai-news#249) comes before the weights and times: a copy of an unmarked
+            // source takes over a stored row of a source marked content_review, a marked copy never takes
+            // over an unmarked one, and when both are the same the weight and time rule decides; a stored
+            // row whose source has no row reads as marked, as it weighs 0.
             const result = await client.query<{ inserted: boolean }>(
               `insert into public.items as i (id, canonical_url, source_id, title, published_at, summary, summary_method,
                                               ai_relevant, relevance_method, category, category_method, status, processing_version,
@@ -356,16 +365,18 @@ export async function ingest(runDate: string, dryRun: boolean, log: (line: strin
                       category = excluded.category, category_method = excluded.category_method,
                       processing_version = excluded.processing_version, raw = excluded.raw, post_url = excluded.post_url,
                       external_url = excluded.external_url, author_handle = excluded.author_handle
-                where $12::float8 > coalesce((select s.source_weight::float8 from app_private.sources s where s.id = i.source_id), 0)
-                   or ($12::float8 = coalesce((select s.source_weight::float8 from app_private.sources s where s.id = i.source_id), 0)
-                       and coalesce(excluded.published_at, excluded.fetched_at) < coalesce(i.published_at, i.fetched_at))
+                where (not $19::boolean and coalesce((select s.content_review from app_private.sources s where s.id = i.source_id), true))
+                   or ($19::boolean = coalesce((select s.content_review from app_private.sources s where s.id = i.source_id), true)
+                       and ($12::float8 > coalesce((select s.source_weight::float8 from app_private.sources s where s.id = i.source_id), 0)
+                            or ($12::float8 = coalesce((select s.source_weight::float8 from app_private.sources s where s.id = i.source_id), 0)
+                                and coalesce(excluded.published_at, excluded.fetched_at) < coalesce(i.published_at, i.fetched_at))))
                    or ($17::boolean and exists (select 1 from app_private.sources s where s.id = i.source_id and s.source_type = 'reddit'))
                returning (xmax = 0) as inserted`,
               [item.id, item.canonical_url, item.source_id, item.title, item.published_at, item.summary,
                 item.summary === null ? null : 'feed', item.relevance_method, item.category, item.category_method, PROCESSING_VERSION,
                 done.weightOf.get(item.source_id) ?? 0, item.reddit ? JSON.stringify(item.reddit.raw) : null,
                 item.reddit?.post_url ?? null, item.reddit?.external_url ?? null, item.reddit?.author_handle ?? null, !item.reddit,
-                USABLE_SUMMARY_MIN_CHARS],
+                USABLE_SUMMARY_MIN_CHARS, done.reviewOf.get(item.source_id) === true],
             );
             for (const row of result.rows) {
               if (row.inserted) inserted += 1;

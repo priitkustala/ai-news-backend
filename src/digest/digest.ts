@@ -14,7 +14,9 @@
 // variable of that name, a positive whole number, replaces it in tests): once it is used no item is
 // started, the run reports budget, and the next run continues. A failure of the model's interface
 // stops the run and keeps what is stored. Standard error carries counts, item ids, reasons and
-// failure kinds only.
+// failure kinds only. The feed hides a story of a source marked content_review until it holds a summary
+// from its page (priitkustala/ai-news#249, db/migrations/0024_source_content_review.sql), and the request
+// for such a story asks the model to answer NONE when its texts are not AI news.
 import { withClient, type Client } from '../db.js';
 import { fetchFeed, SourceFailure } from '../collect/fetch.js';
 import { robotsAllows } from '../collect/page.js';
@@ -42,6 +44,8 @@ export const DIGEST_PROMPT = [
   'Use only facts stated in the given texts; add no fact that is not in them.',
   'Write no link and no address of any kind.',
 ].join(' ');
+// The note after DIGEST_PROMPT for a story of a source marked content_review (priitkustala/ai-news#249).
+const REVIEW_NOTE = 'This story comes from a community site. If the given texts are not news about artificial intelligence, answer with the single word NONE; a tool, project, study or opinion about artificial intelligence counts as news.';
 // The note after DIGEST_PROMPT when a reply from the page was too short (priitkustala/ai-news#218).
 const LENGTH_NOTE = `Your last answer was too short: write at least ${DIGEST_MIN_CHARS} and at most ${DIGEST_MAX_CHARS} characters in all.`;
 
@@ -75,7 +79,15 @@ type PendingItem = {
   source_name: string | null;
   digest_attempts: number;
   source_type: string | null;
+  // The source is marked content_review; false for a source with no row.
+  content_review: boolean;
 };
+
+// The system message: DIGEST_PROMPT, then REVIEW_NOTE for a story of a marked source, then the note when
+// given, joined by single spaces. For an unmarked source it is the message of before priitkustala/ai-news#249.
+export function digestPrompt(contentReview: boolean, note?: string): string {
+  return [DIGEST_PROMPT, ...(contentReview ? [REVIEW_NOTE] : []), ...(note === undefined ? [] : [note])].join(' ');
+}
 
 const PAGE_OPTIONS = {
   timeoutMs: PAGE_TIMEOUT_MS,
@@ -119,7 +131,7 @@ async function readArticle(link: string): Promise<{ text: string } | { skip: str
 }
 
 // The model's reply text, null for a 2xx answer without a string content, or a ModelStop. text is
-// null on the feed path; note, when given, follows DIGEST_PROMPT in the system message.
+// null on the feed path; the system message is digestPrompt's for the item's source and note.
 async function askModel(key: string, item: PendingItem, text: string | null, note?: string): Promise<string | null> {
   const base = process.env.DIGEST_API_BASE || DEFAULT_API_BASE;
   const user = JSON.stringify({
@@ -138,7 +150,7 @@ async function askModel(key: string, item: PendingItem, text: string | null, not
       body: JSON.stringify({
         model: DIGEST_MODEL,
         messages: [
-          { role: 'system', content: note === undefined ? DIGEST_PROMPT : `${DIGEST_PROMPT} ${note}` },
+          { role: 'system', content: digestPrompt(item.content_review, note) },
           { role: 'user', content: user },
         ],
         max_completion_tokens: MAX_COMPLETION_TOKENS,
@@ -222,7 +234,7 @@ export async function digest(log: (line: string) => void): Promise<DigestReport 
     // item: never tried before first, then tried before, the newest first in each group.
     const pending = await client.query<PendingItem>(
       `select i.id, i.title, i.category, i.summary, i.canonical_url, s.name as source_name,
-              i.digest_attempts, s.source_type
+              i.digest_attempts, s.source_type, coalesce(s.content_review, false) as content_review
          from public.items i
          left join app_private.sources s on s.id = i.source_id
         where i.status = 'processed' and i.is_representative and not i.arxiv_capped

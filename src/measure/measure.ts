@@ -155,6 +155,8 @@ export function measure(log: (line: string) => void, files: { sample?: string; l
     canonical_url: f.item!.canonical_url,
     title: f.item!.title,
     source_weight: weight.get(f.item!.source_id) ?? 0,
+    // The report uses only which items share a group, never which one is shown, so no copy is marked.
+    content_review: false,
     time: f.item!.published_at ? Date.parse(f.item!.published_at) : sample.window.end,
   })));
   for (const f of kept) f.cluster_id = marks.get(f.item!.id)!.cluster_id;

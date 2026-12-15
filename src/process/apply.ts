@@ -18,15 +18,18 @@ type StoredRow = {
   published_at: Date | null;
   fetched_at: Date;
   source_weight: number;
+  content_review: boolean;
 };
 
 export type ProcessingCounts = { items: number; clusters: number; hidden: number; arxiv_capped: number };
 
 export async function applyProcessing(client: Client, log: (line: string) => void, now: number = Date.now()): Promise<ProcessingCounts> {
-  // An item whose source is no longer configured weighs 0, so a configured source's copy represents the cluster.
+  // An item whose source is no longer configured weighs 0, so a configured source's copy represents the cluster;
+  // for the same reason it reads as marked content_review (priitkustala/ai-news#249): a configured unmarked copy
+  // still wins over it.
   const rows = (await client.query<StoredRow>(
     `select i.id, i.canonical_url, i.title, i.category, i.published_at, i.fetched_at,
-            coalesce(s.source_weight, 0)::float8 as source_weight
+            coalesce(s.source_weight, 0)::float8 as source_weight, coalesce(s.content_review, true) as content_review
        from public.items i
        left join app_private.sources s on s.id = i.source_id
       where i.status = 'processed'`,
@@ -37,6 +40,7 @@ export async function applyProcessing(client: Client, log: (line: string) => voi
     title: row.title,
     category: row.category,
     source_weight: Number(row.source_weight),
+    content_review: row.content_review,
     time: (row.published_at ?? row.fetched_at).getTime(),
   }));
   const marks = clusterItems(candidates);

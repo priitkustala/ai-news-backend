@@ -46,6 +46,8 @@ type DrawSource = {
   community: string | null;
   image_policy: string;
   ai_only: boolean;
+  // Loaded by seed-sources only (priitkustala/ai-news#249); the sample that draw-sample writes leaves it out.
+  content_review: boolean;
 };
 
 export type Dropped = { no_link: number; no_time: number; outside_window: number; repeated: number; over_cap: number; oversized: number };
@@ -113,6 +115,7 @@ export function readSources(file: string): { input: Buffer; sources: DrawSource[
     community: s.community,
     image_policy: s.image_policy,
     ai_only: s.ai_only,
+    content_review: s.content_review,
   }));
   return { input, sources };
 }
