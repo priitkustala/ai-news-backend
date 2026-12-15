@@ -440,6 +440,9 @@ function findRoute(method, pathname) {
 }
 
 const server = http.createServer((request, response) => {
+  // Close each connection after its response: a scenario process blocked by spawnSync must never reuse a connection
+  // that this server has closed as idle (priitkustala/ai-news-backend#65).
+  response.setHeader('Connection', 'close');
   const url = new URL(request.url ?? '/', 'http://fixtures.local');
   const p = { ...params(url), origin: `http://${request.headers.host ?? `localhost:${PORT}`}` };
   logRequest(request, url);
