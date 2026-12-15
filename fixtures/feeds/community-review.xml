@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Community review (fixture)</title>
+    <link>https://community.example.com/t/ai</link>
+    <description>Synthetic fixture feed of the ai-news local test environment.</description>
+    <!-- Every title and link of this feed is invented (priitkustala/ai-news#249, set 249-AC-1). -->
+    <item><title>{{run}}-good an invented lab trains a small AI model for ferry timetables</title><link>{{origin}}/digest-pages/long/{{run}}-good.html</link><description>An invented story about a timetable model.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-good.html</guid></item>
+    <item><title>{{run}}-missing a made-up team ships an LLM plugin for museum labels</title><link>{{origin}}/digest-pages/missing/{{run}}-missing.html</link><description>An invented story about a label plugin.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/missing/{{run}}-missing.html</guid></item>
+    <item><title>{{run}}-short a fictional startup tests machine learning for bakery orders</title><link>{{origin}}/digest-pages/short/{{run}}-short.html</link><description>An invented story about bakery orders.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/short/{{run}}-short.html</guid></item>
+    <item><title>{{run}}-comments a pretend forum thread about neural network chess openings</title><link>{{origin}}/digest-pages/blocked/{{run}}-comments.html</link><description>Comments</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/blocked/{{run}}-comments.html</guid></item>
+    <item><title>{{run}}-offtopic a made-up village repaints its old wooden footbridge</title><link>{{origin}}/digest-pages/long/{{run}}-offtopic.html</link><description>An invented story about a footbridge.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-offtopic.html</guid></item>
+    <item><title>{{run}}-shared an invented university opens an AI dataset of river sounds</title><link>{{origin}}/digest-pages/long/{{run}}-shared.html</link><description>An invented story about a sound dataset.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-shared.html</guid></item>
+    <item><title>{{run}}-twin a fictional robotics club shows an AI arm that sorts sea shells</title><link>{{origin}}/digest-pages/long/{{run}}-twin-a.html</link><description>An invented story about a sorting arm.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-twin-a.html</guid></item>
+    <item><title>{{run}}-kept an invented clinic pilots an AI scheduler for night shifts</title><link>{{origin}}/digest-pages/long/{{run}}-kept.html</link><description>An invented story about a shift scheduler.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-kept.html</guid></item>
+  </channel>
+</rss>

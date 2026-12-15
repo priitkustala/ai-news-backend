@@ -152,6 +152,7 @@ test('AC-2 a well-formed file reads unchanged', () => {
     source_weight: 2.5,
     runner: 'laptop',
     ai_only: false,
+    content_review: true,
   };
   const [source] = fromSourcesFile([given]);
   assert.deepEqual(source, given);
@@ -194,6 +195,7 @@ test('AC-3 config/sources.json reads through the reader with no error', () => {
       community: entry.community ?? null,
       image_policy: entry.image_policy ?? 'placeholder',
       ai_only: entry.ai_only ?? false,
+      content_review: entry.content_review ?? false,
     });
   });
 });
