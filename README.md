@@ -22,6 +22,14 @@ After the owner merges the pull request with the new row, the owner starts the w
 
 With the dry run off, the last step of the ingest workflow, `file source bugs`, runs `node dist/cli.js file-source-bugs` on the run report the step ingest keeps: for each failed source it files one bug in priitkustala/ai-news, on board 1 in Backlog under #27, and files no second one while an open bug of that source exists; a run that failed as a whole files none (priitkustala/ai-news#222). The step needs the GitHub Actions secret `SOURCE_BUG_TOKEN` of this repository, set by the owner: a fine-grained token for the issues and board 1 of priitkustala/ai-news. While it is absent, the step prints the one line `file-source-bugs: skipped: the secret SOURCE_BUG_TOKEN is not set` and files nothing.
 
+## Weekly backup
+
+The workflow `backup database` runs on Mondays at 03:00 UTC by itself and when the owner starts it by hand, in the environment `backup` (no approval step, runs of main only), as the backup reading role of migration 0023 (priitkustala/ai-news#247). Its first step after the checkout prints `write rights: N` and stops the run unless N is 0. The owner runs the statement below once in the SQL editor of the hosted database, with `<password>` replaced; the password is kept in the owner password manager and the address in the secret `MIGRATION_DATABASE_URL` of the environment `backup`, never in a file.
+
+```
+alter role backup_reader login password '<password>';
+```
+
 ## Restore rehearsal
 
 The weekly workflow `backup database` (`.github/workflows/backup-database.yml`, priitkustala/ai-news-backend#72) keeps each backup as the artifact `database-dump-<run id>` for 30 days, encrypted to the owner key. This rehearsal proves once that such a backup can be read back. The owner does it once, by hand, never an agent. Never restore into staging, and never into the local stack of a working copy: only into the throwaway container below. The private key lives in the owner password manager. Nothing printed here is pasted anywhere except the two counts of step 6.

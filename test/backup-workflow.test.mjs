@@ -1,8 +1,10 @@
-// The weekly encrypted backup of the production database (priitkustala/ai-news-backend#72, WB-1). Both
+// The weekly encrypted backup of the production database (priitkustala/ai-news-backend#72, WB-1), run in the
+// environment backup as the read-only reader (priitkustala/ai-news#247, BKR-2, settlement 213). Both
 // workflows, backup-database.yml and deploy-database.yml, are read as text (no YAML package), in the form of
-// deploy-database-workflow.test.mjs: started only by the weekly schedule or by hand; one job in production;
-// its three steps equal, line for line, to the checkout, dump and upload steps of deploy-database.yml, so the
-// two cannot drift; none of the migration steps.
+// deploy-database-workflow.test.mjs: started only by the weekly schedule or by hand; one job in the environment
+// backup; its step check runs the write-rights check before the dump; its other three steps equal, line for
+// line, to the checkout, dump and upload steps of deploy-database.yml, so the two cannot drift; none of the
+// migration steps.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -61,16 +63,19 @@ test('the only triggers are the weekly schedule and the start by hand', () => {
   assert.equal(lines.filter((line) => /^\s*(push:|pull_request|paths:)/.test(line)).length, 0);
 });
 
-test('one job in production, read-only, never two at once, with the secret line of deploy-database.yml', () => {
+test('one job in the environment backup, read-only, never two at once, with the secret line of deploy-database.yml', () => {
   const permissions = section('permissions:');
   assert.equal(permissions.length, 1);
   assert.deepEqual(permissions, ['  contents: read']);
   const concurrency = section('concurrency:');
   assert.equal(concurrency.length, 2);
   assert.deepEqual(concurrency, ['  group: backup-database-production', '  cancel-in-progress: false']);
-  for (const line of ['    environment: production', '    timeout-minutes: 10', '    runs-on: ubuntu-24.04']) {
+  for (const line of ['    environment: backup', '    timeout-minutes: 10', '    runs-on: ubuntu-24.04']) {
     assert.ok(lines.includes(line), line);
   }
+  assert.equal(lines.filter((line) => line === '    environment: production').length, 0, 'no job in production');
+  const deployProduction = deployLines.filter((line) => line === '    environment: production');
+  assert.equal(deployProduction.length, 1, 'deploy-database.yml keeps its job in production');
   assert.equal(text.split('${{ secrets').length - 1, 1, 'one secret reference');
   const secret = lines.filter((line) => line.includes('${{ secrets.'));
   const deploySecret = deployLines.filter((line) => line.includes('${{ secrets.'));
@@ -91,27 +96,52 @@ test('one job in production, read-only, never two at once, with the secret line 
   assert.deepEqual(dryRun, ["        if: env.DRY_RUN != 'true'", "      - if: env.DRY_RUN != 'true'"]);
 });
 
-test('the three steps equal the checkout, dump and upload steps of deploy-database.yml, line for line', () => {
+// The own steps that copy deploy-database.yml: the checkout, the dump and the upload; the step check stands between
+// the checkout and the dump.
+const copied = [0, 2, 3];
+
+test('the checkout, dump and upload steps equal those of deploy-database.yml, line for line', () => {
   const own = steps(lines);
-  assert.equal(own.length, 3);
+  assert.equal(own.length, 4);
   const source = deploySource();
   assert.equal(source.length, 3);
   for (const [i, step] of source.entries()) {
     assert.ok(step.length > 0, `source step ${i + 1} has lines`);
-    assert.equal(own[i].length, step.length, `step ${i + 1} has the line count of its source`);
-    assert.deepEqual(own[i], step, `step ${i + 1} equals its source`);
+    assert.equal(own[copied[i]].length, step.length, `own step ${copied[i]} has the line count of its source`);
+    assert.deepEqual(own[copied[i]], step, `own step ${copied[i]} equals its source`);
   }
-  assert.equal(nameOf(own[1]), 'dump');
-  assert.match(own[2].join('\n'), /uses: actions\/upload-artifact@[0-9a-f]{40} # v\d/);
-  assert.ok(own[2].includes('          retention-days: 30'));
+  assert.equal(nameOf(own[2]), 'dump');
+  assert.match(own[3].join('\n'), /uses: actions\/upload-artifact@[0-9a-f]{40} # v\d/);
+  assert.ok(own[3].includes('          retention-days: 30'));
+});
+
+test('the step check runs the write-rights check before the dump', () => {
+  const own = steps(lines);
+  assert.equal(own.length, 4);
+  assert.deepEqual(own[1], [
+    '      - name: check',
+    '        shell: bash',
+    '        run: |',
+    '          node --version',
+    '          npm ci --ignore-scripts --omit=dev',
+    '          DATABASE_URL="$MIGRATION_DATABASE_URL" node scripts/check-write-rights.mjs',
+  ]);
+  assert.equal(nameOf(own[1]), 'check');
+  const names = own.map(nameOf);
+  const check = names.indexOf('check');
+  const dump = names.indexOf('dump');
+  assert.ok(check >= 0, 'the file has a step check');
+  assert.ok(dump >= 0, 'the file has a step dump');
+  assert.ok(check < dump, 'the step check comes before the step dump');
+  assert.ok(fs.existsSync(path.join(root, 'scripts', 'check-write-rights.mjs')), 'scripts/check-write-rights.mjs exists');
 });
 
 test('no migration step: no dry run, apply, after or sources; no continue-on-error, no always()', () => {
   const own = steps(lines);
-  assert.equal(own.length, 3);
+  assert.equal(own.length, 4);
   const names = own.map(nameOf).filter(Boolean);
-  assert.equal(names.length, 1);
-  assert.deepEqual(names, ['dump']);
+  assert.equal(names.length, 2);
+  assert.deepEqual(names, ['check', 'dump']);
   const named = lines.filter((line) => /^\s*-?\s*name: /.test(line));
   assert.ok(named.length > 0, 'the file has named lines');
   for (const name of ['dry run', 'apply', 'after', 'sources']) {
