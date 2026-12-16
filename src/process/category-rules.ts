@@ -26,22 +26,22 @@ export const CATEGORY_RULES: readonly { category: Exclude<Category, 'other'>; ke
       ...phrases('regulation', 'regulations', 'regulator', 'regulators', 'regulate', 'regulates', 'regulatory',
         'legislation', 'lawmakers', 'law', 'laws', 'bill', 'policy', 'policies', 'government', 'executive order',
         'ban', 'bans', 'compliance', 'guidance', 'rule', 'rules', 'rulemaking', 'senate', 'congress', 'parliament',
-        'European Commission', 'court', 'lawsuit', 'copyright'),
+        'election', 'midterm', 'midterms', 'European Commission', 'court', 'lawsuit', 'copyright'),
     ],
   },
   {
     category: 'research',
     keywords: [
       ...phrases('research', 'researchers', 'paper', 'papers', 'study', 'studies', 'benchmark', 'benchmarks',
-        'arXiv', 'preprint', 'dataset', 'datasets', 'peer-reviewed', 'scientists'),
+        'arXiv', 'preprint', 'dataset', 'datasets', 'peer-reviewed', 'science', 'scientists'),
     ],
   },
   {
     category: 'releases',
     keywords: [
       ...phrases('release', 'releases', 'released', 'launch', 'launches', 'launched', 'introduces', 'introducing',
-        'unveils', 'ships', 'update', 'updates', 'rolls out', 'now available', 'model card', 'system card',
-        'open-weights', 'open-weight', 'open weights', 'preview', 'beta'),
+        'unveils', 'ships', 'update', 'updates', 'rolls out', 'now available', 'can now', 'models', 'model card',
+        'system card', 'open-weights', 'open-weight', 'open weights', 'preview', 'beta'),
     ],
   },
   {
