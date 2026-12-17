@@ -59,13 +59,16 @@ test(
   '249-AC-2a: a story of a marked source with no summary from its page is not served',
   { tag: ['@journey-ingest', '@surface-job', '@story-249'] },
   async ({ request }) => {
-    // One ingest, one digest, the seed and the reads need more than the default under load (191-AC-5a's budget).
-    test.setTimeout(150_000);
+    // One ingest, three digests, the seed and the reads need more than the default under load (191-AC-5a's budget).
+    test.setTimeout(180_000);
     // Given: set 249-AC-1 after one ingest of today
     const { owner, link, readFeed, proof, runDigest } = given(request);
 
-    // When: the digest runs against the stand-in in mode valid
+    // When: the digest runs against the stand-in in mode valid three times, so that a story of the marked
+    // source whose page cannot be read uses its DIGEST_MAX_ATTEMPTS page attempts (priitkustala/ai-news#266)
     runDigest('valid', 1);
+    runDigest('valid', 2);
+    runDigest('valid', 3);
     const stored = await proof(['good', 'missing', 'short', 'comments', 'bare']);
 
     // Then: the feed serves none of missing, short and comments, and serves good
