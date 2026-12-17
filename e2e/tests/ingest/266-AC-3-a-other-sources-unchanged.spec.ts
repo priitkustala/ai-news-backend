@@ -1,25 +1,25 @@
 // 266-AC-3a (scenario, @surface-job, project api): priitkustala/ai-news#266 (CR-2), criterion AC-3.
 // A story of a source not marked content_review whose article page cannot be read takes the feed path at
-// once, as before. Given set 266-AC-1 (the unmarked source fixture-plain, whose story plainfail links to a
-// page that does not exist) and the stand-in model in mode valid, when one ingest of today and one digest
-// run, then plainfail holds a summary from its title and feed text (the mark [...]) with no attempt
-// counted, the feed serves it with that summary, and the run's retried stories are those of the marked
-// source only.
+// once, as before. Given set 266-AC-3 (the unmarked source fixture-plain, whose story plainfail links to a
+// page that does not exist, and the marked source fixture-community with only good, whose page answers)
+// and the stand-in model in mode valid, when one ingest of today and one digest run, then plainfail holds
+// a summary from its title and feed text (the mark [...]) with no attempt counted, the feed serves it with
+// that summary, and the run retries no story.
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { requireEnv, runDateToday, runMarker } from '../../support/env';
 import { digest, ingest, seed } from '../../support/job';
 import { expectRows, readRelation, signIn, type Row } from '../../support/data';
 
-// The stories of set 266-AC-1 by slug: the page kind of each link (fixtures/feeds/*-retry.xml).
+// The stories of sets 266-AC-1 and 266-AC-3 by slug: the page kind of each link (fixtures/feeds/*-retry.xml).
 const PAGES: Record<string, string> = {
   once: 'slowonce', never: 'slow', good: 'long', plainfail: 'missing', plaingood: 'long',
 };
 const SOURCES = 'source_id=in.(fixture-community,fixture-plain)';
 
-// Set 266-AC-1 under a fresh run marker, one ingest of today, and the reads of the scenario.
+// Set 266-AC-3 under a fresh run marker, one ingest of today, and the reads of the scenario.
 function given(request: APIRequestContext) {
   const run = runMarker();
-  const manifest = seed('266-AC-1', run);
+  const manifest = seed('266-AC-3', run);
   expect(manifest.community_source_id, 'prerequisite: the manifest names the marked source').toBe('fixture-community');
   expect(manifest.plain_source_id, 'prerequisite: the manifest names the unmarked source').toBe('fixture-plain');
   const owner = signIn('owner');
@@ -61,7 +61,7 @@ test(
   async ({ request }) => {
     // One ingest, one digest with page timeouts, the seed and the reads need more than the default under load.
     test.setTimeout(150_000);
-    // Given: set 266-AC-1 after one ingest of today
+    // Given: set 266-AC-3 after one ingest of today
     const { link, readFeed, proof, runDigest } = given(request);
 
     // When: the digest runs against the stand-in in mode valid
@@ -78,7 +78,7 @@ test(
     expect(served.length, 'Then: the feed serves plainfail once').toBe(1);
     expect(served[0].digest, 'Then: the feed serves plainfail with its stored summary').toBe(stored.plainfail.digest);
 
-    // Then: the retried stories are once and never of the marked source only, never plainfail
-    expect(report.article_retry, 'Then: the report holds article_retry 2 (once and never, not plainfail)').toBe(2);
+    // Then: no story is retried, not plainfail
+    expect(report.article_retry, 'Then: the report holds article_retry 0 (not plainfail)').toBe(0);
   },
 );

@@ -1,16 +1,16 @@
 // 266-AC-1a (scenario, @surface-job, project api): priitkustala/ai-news#266 (CR-2), criterion AC-1.
 // A story of a source marked content_review whose article page cannot be read is tried again on later
-// runs. Given set 266-AC-1 (the marked source fixture-community, whose story once links to a page that
-// answers too late on its first request and in time on every later one) and the stand-in model in mode
-// valid, when one ingest of today and the digest run, then once is not in the feed, holds no summary and
-// one page attempt, and the run reports the retried stories; when the digest runs again, then the feed
-// serves once with exactly the stand-in's reply.
+// runs. Given set 266-AC-1-once (only the marked source fixture-community, whose story once links to a
+// page that answers too late on its first request and in time on every later one, and good) and the
+// stand-in model in mode valid, when one ingest of today and the digest run, then once is not in the
+// feed, holds no summary and one page attempt, and the run reports the retried stories; when the digest
+// runs again, then the feed serves once with exactly the stand-in's reply.
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { requireEnv, runDateToday, runMarker } from '../../support/env';
 import { digest, ingest, seed } from '../../support/job';
 import { expectRows, readRelation, signIn, type Row } from '../../support/data';
 
-// The stories of set 266-AC-1 by slug: the page kind of each link (fixtures/feeds/*-retry.xml).
+// The stories of sets 266-AC-1 and 266-AC-1-once by slug: the page kind of each link (fixtures/feeds/*-retry.xml).
 const PAGES: Record<string, string> = {
   once: 'slowonce', never: 'slow', good: 'long', plainfail: 'missing', plaingood: 'long',
 };
@@ -28,22 +28,21 @@ async function stubReply(request: APIRequestContext, fixtures: string, mode: str
   return content as string;
 }
 
-// Set 266-AC-1 under a fresh run marker, one ingest of today, and the reads of the scenario.
+// Set 266-AC-1-once under a fresh run marker, one ingest of today, and the reads of the scenario.
 function given(request: APIRequestContext) {
   const run = runMarker();
-  const manifest = seed('266-AC-1', run);
+  const manifest = seed('266-AC-1-once', run);
   expect(manifest.community_source_id, 'prerequisite: the manifest names the marked source').toBe('fixture-community');
-  expect(manifest.plain_source_id, 'prerequisite: the manifest names the unmarked source').toBe('fixture-plain');
   const owner = signIn('owner');
   const fixtures = new URL(requireEnv('E2E_FIXTURE_FEED_URL', 'a canned feed on the fixture feed server')).origin;
   const link = (slug: string) => `${fixtures}/digest-pages/${PAGES[slug]}/${run}-${slug}.html`;
   const ingested = ingest(runDateToday());
   expect(ingested.report?.status, 'prerequisite: the ingest of today ends completed').toBe('completed');
-  // The feed rows of the two sources, with the owner's session.
+  // The feed rows of the marked source, with the owner's session.
   const readFeed = async (): Promise<Row[]> => expectRows(await readRelation(request, 'feed', owner, SOURCES), 'the feed');
-  // The data proof: each story named is stored as one row, and the feed answers rows with good and plaingood among them.
+  // The data proof: each story named is stored as one row, and the feed answers rows with good among them.
   const proof = async (slugs: string[]): Promise<Record<string, Row>> => {
-    const stored = expectRows(await readRelation(request, 'items', owner, SOURCES), 'prerequisite: the items of the two sources');
+    const stored = expectRows(await readRelation(request, 'items', owner, SOURCES), 'prerequisite: the items of the marked source');
     const bySlug: Record<string, Row> = {};
     for (const slug of slugs) {
       const rows = stored.filter((row) => row.canonical_url === link(slug));
@@ -52,7 +51,7 @@ function given(request: APIRequestContext) {
     }
     const feed = await readFeed();
     expect(feed.length, 'prerequisite: the feed answers rows').toBeGreaterThan(0);
-    for (const slug of ['good', 'plaingood']) {
+    for (const slug of ['good']) {
       expect(feed.some((row) => row.canonical_url === link(slug)), `prerequisite: the feed serves ${slug}`).toBe(true);
     }
     return bySlug;
@@ -73,26 +72,26 @@ test(
   async ({ request }) => {
     // One ingest, two digests with page timeouts, the seed and the reads need more than the default under load.
     test.setTimeout(180_000);
-    // Given: set 266-AC-1 after one ingest of today, and the stand-in's valid reply
+    // Given: set 266-AC-1-once after one ingest of today, and the stand-in's valid reply
     const { run, fixtures, link, readFeed, proof, runDigest } = given(request);
     const reply = await stubReply(request, fixtures, 'valid', `${run}-probe`);
     expect(reply.length, 'prerequisite: the stand-in\'s valid reply has 820 characters').toBe(820);
 
     // When: the digest runs against the stand-in in mode valid, and the page of once answers too late
     const first = runDigest('valid', 1);
-    const stored = await proof(['once', 'never', 'good']);
+    const stored = await proof(['once', 'good']);
 
     // Then: once is not in the feed, holds no summary and one page attempt, and the run reports the retried stories
     const after1 = await readFeed();
     expect(after1.some((row) => row.canonical_url === link('once')), 'Then: once is not in the feed after run 1').toBe(false);
     expect(stored.once.digest, 'Then: once holds no summary after run 1').toBeNull();
     expect(stored.once.digest_attempts, 'Then: once holds 1 attempt after run 1').toBe(1);
-    // once and never, the two stories of the marked source whose pages answered too late, are retried.
-    expect(first.article_retry, 'Then: the report of run 1 holds article_retry 2 (once and never)').toBe(2);
+    // once, the only story of the marked source whose page answered too late, is retried.
+    expect(first.article_retry, 'Then: the report of run 1 holds article_retry 1 (once)').toBe(1);
 
     // When: the digest runs again in mode valid, and the page of once answers in time
     runDigest('valid', 2);
-    await proof(['once', 'never', 'good']);
+    await proof(['once', 'good']);
 
     // Then: the feed serves once with exactly the stand-in's reply
     const served = (await readFeed()).filter((row) => row.canonical_url === link('once'));

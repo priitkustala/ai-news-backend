@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Community retry good (fixture)</title>
+    <link>https://community.example.com/t/ai</link>
+    <description>Synthetic fixture feed of the ai-news local test environment.</description>
+    <!-- Every title and link of this feed is invented (priitkustala/ai-news#266, set 266-AC-3). -->
+    <item><title>{{run}}-good a fictional library lends an LLM reading tutor to pupils</title><link>{{origin}}/digest-pages/long/{{run}}-good.html</link><description>An invented story about a reading tutor.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-good.html</guid></item>
+  </channel>
+</rss>
