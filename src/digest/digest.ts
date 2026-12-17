@@ -16,7 +16,9 @@
 // stops the run and keeps what is stored. Standard error carries counts, item ids, reasons and
 // failure kinds only. The feed hides a story of a source marked content_review until it holds a summary
 // from its page (priitkustala/ai-news#249, db/migrations/0024_source_content_review.sql), and the request
-// for such a story asks the model to answer NONE when its texts are not AI news.
+// for such a story asks the model to answer NONE when its texts are not AI news. A story of a marked
+// source whose page cannot be read is tried again on later runs until its page attempts reach
+// DIGEST_MAX_ATTEMPTS (priitkustala/ai-news#266).
 import { withClient, type Client } from '../db.js';
 import { fetchFeed, SourceFailure } from '../collect/fetch.js';
 import { robotsAllows } from '../collect/page.js';
@@ -55,6 +57,7 @@ export type DigestReport = {
   pending: number;
   stored: number;
   article_skipped: number;
+  article_retry: number;
   invalid: number;
   stored_page: number;
   stored_feed: number;
@@ -87,6 +90,11 @@ type PendingItem = {
 // given, joined by single spaces. For an unmarked source it is the message of before priitkustala/ai-news#249.
 export function digestPrompt(contentReview: boolean, note?: string): string {
   return [DIGEST_PROMPT, ...(contentReview ? [REVIEW_NOTE] : []), ...(note === undefined ? [] : [note])].join(' ');
+}
+
+// True when an unread page of a marked source is tried again on a later run (priitkustala/ai-news#266).
+export function retryPage(contentReview: boolean, attempts: number): boolean {
+  return contentReview && attempts + 1 < DIGEST_MAX_ATTEMPTS;
 }
 
 const PAGE_OPTIONS = {
@@ -208,6 +216,17 @@ async function countAttempt(client: Client, id: string): Promise<void> {
   await client.query('update public.items set digest_attempts = digest_attempts + 1 where id = $1', [id]);
 }
 
+// A story of a marked source whose page cannot be read (priitkustala/ai-news#266): counts the page attempt
+// and, while retryPage allows, reports the story retried; true when the run stores nothing for it.
+async function pageRetried(client: Client, item: PendingItem, kind: string, report: DigestReport, log: (line: string) => void): Promise<boolean> {
+  if (!item.content_review) return false;
+  await countAttempt(client, item.id);
+  if (!retryPage(true, item.digest_attempts)) return false;
+  report.article_retry += 1;
+  log(`digest: item ${item.id} retry (${kind})`);
+  return true;
+}
+
 // Gives the item up at once (priitkustala/ai-news#218): no reply could be made to fit its length.
 async function giveUp(client: Client, id: string): Promise<void> {
   await client.query('update public.items set digest_attempts = $2 where id = $1', [id, DIGEST_GIVE_UP_ATTEMPTS]);
@@ -219,7 +238,7 @@ export type SkippedReport = Pick<DigestReport, 'status' | 'reason' | 'pending' |
 export async function digest(log: (line: string) => void): Promise<DigestReport | SkippedReport> {
   const start = Date.now();
   const report: DigestReport = {
-    status: 'done', reason: null, pending: 0, stored: 0, article_skipped: 0, invalid: 0,
+    status: 'done', reason: null, pending: 0, stored: 0, article_skipped: 0, article_retry: 0, invalid: 0,
     stored_page: 0, stored_feed: 0, invalid_none: 0, invalid_link: 0, invalid_length: 0, invalid_sentences: 0,
     invalid_no_content: 0, given_up: 0, left: 0,
   };
@@ -258,6 +277,7 @@ export async function digest(log: (line: string) => void): Promise<DigestReport 
         if ('skip' in article) {
           report.article_skipped += 1;
           log(`digest: item ${item.id} skipped (${article.skip})`);
+          if (await pageRetried(client, item, article.skip, report, log)) continue;
         } else {
           text = article.text;
         }
@@ -309,7 +329,7 @@ export async function digest(log: (line: string) => void): Promise<DigestReport 
     report.left = left.rows[0].count;
     const status = report.status === 'stopped' ? `stopped (${report.reason})` : report.status;
     log(`digest: ${status}, pending ${report.pending}, stored ${report.stored} (page ${report.stored_page}, feed ${report.stored_feed}), `
-      + `article_skipped ${report.article_skipped}, invalid ${report.invalid} (none ${report.invalid_none}, link ${report.invalid_link}, `
+      + `article_skipped ${report.article_skipped}, article_retry ${report.article_retry}, invalid ${report.invalid} (none ${report.invalid_none}, link ${report.invalid_link}, `
       + `length ${report.invalid_length}, sentences ${report.invalid_sentences}, no content ${report.invalid_no_content}), `
       + `given_up ${report.given_up}, left ${report.left}`);
     return report;
