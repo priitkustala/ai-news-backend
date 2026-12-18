@@ -41,6 +41,7 @@
 // for the item 1001, and shared gives the item 1001 the external address of the fixture Reddit post,
 // three hours earlier. GET /requests also answers details: per logged request its path, user-agent
 // and whether a cookie header came.
+// The page kind slowonce (priitkustala/ai-news#266) answers a NAME's first request as slow and every later one as long.
 // Node 22's built-in modules only.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -121,6 +122,16 @@ const MODEL_REPLIES = {
 };
 const MODEL_CALL_KEYS_LIMIT = 200;
 const modelCalls = new Map();
+// The names a slowonce page was asked for (priitkustala/ai-news#266), bounded like modelCalls.
+const slowOnceNames = new Set();
+
+// The kind a slowonce page of NAME answers as: slow at its first request, long at every later one.
+function slowOnceKind(name) {
+  if (slowOnceNames.has(name)) return 'long';
+  slowOnceNames.add(name);
+  if (slowOnceNames.size > MODEL_CALL_KEYS_LIMIT) slowOnceNames.delete(slowOnceNames.values().next().value);
+  return 'slow';
+}
 
 // The paragraphs of the synthetic article pages (priitkustala/ai-news-backend#55), every text invented.
 const DIGEST_PARAGRAPHS = [
@@ -371,10 +382,11 @@ const routes = [
   }),
   route(['GET'], /^\/model-calls\/([A-Za-z0-9-]{1,64})$/, (request, response, url, p, match) =>
     send(response, 200, 'application/json', JSON.stringify({ calls: modelCalls.get(match[1]) ?? [] }))),
-  route(['GET'], /^\/digest-pages\/(long|big|short|marker|missing|slow|blocked)\/([A-Za-z0-9-]{1,80})\.html$/, (request, response, url, p, match) => {
+  route(['GET'], /^\/digest-pages\/(long|big|short|marker|missing|slow|slowonce|blocked)\/([A-Za-z0-9-]{1,80})\.html$/, (request, response, url, p, match) => {
     if (match[1] === 'missing') return send(response, 404, 'text/plain', 'no such fixture page\n');
-    const page = digestPage(match[1] === 'slow' || match[1] === 'blocked' ? 'long' : match[1], match[2]);
-    if (match[1] !== 'slow') return send(response, 200, 'text/html; charset=utf-8', page);
+    const kind = match[1] === 'slowonce' ? slowOnceKind(match[2]) : match[1];
+    const page = digestPage(kind === 'slow' || kind === 'blocked' ? 'long' : kind, match[2]);
+    if (kind !== 'slow') return send(response, 200, 'text/html; charset=utf-8', page);
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     response.flushHeaders();
     const late = setTimeout(() => response.end(page), 11_000);

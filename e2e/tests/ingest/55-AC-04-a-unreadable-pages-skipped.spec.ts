@@ -54,7 +54,7 @@ test(
     // Then: every page skipped, every story sent without its page and stored from the feed with the mark
     expect(result.exitCode, 'digest exits 0').toBe(0);
     expect(result.report, 'the last line is the digest report').toEqual({
-      status: 'done', reason: null, pending: 4, stored: 4, article_skipped: 4, invalid: 0,
+      status: 'done', reason: null, pending: 4, stored: 4, article_skipped: 4, article_retry: 0, invalid: 0,
       stored_page: 0, stored_feed: 4, invalid_none: 0, invalid_link: 0, invalid_length: 0, invalid_sentences: 0, invalid_no_content: 0, given_up: 0, left: 0,
     });
     const record = await request.get(`${fixtures}/model-calls/${run}`);

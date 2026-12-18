@@ -639,6 +639,10 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   '191-AC-5': (ctx) => digestSet(ctx, ['long']),
   // priitkustala/ai-news#249 rows: a community story is shown only when its article passes a content review.
   '249-AC-1': (ctx) => communityReviewSet(ctx),
+  // priitkustala/ai-news#266 rows: a community story whose article page fails is tried again on later runs.
+  '266-AC-1': (ctx) => communityRetrySet(ctx),
+  '266-AC-1-once': (ctx) => communityRetryOnceSet(ctx),
+  '266-AC-3': (ctx) => communityRetryGoodSet(ctx),
   digests: (ctx) => storedDigests(ctx),
   // priitkustala/ai-news-frontend#77 (PSS-1): a phone page that must never grow wider than the screen.
   'long-words': (ctx) => longWords(ctx),
@@ -1055,6 +1059,64 @@ function communityReviewSet(ctx: SeedContext): Extra {
     adjust: (set) => {
       set.sources = [community, plain];
       set.items = items;
+    },
+    manifest: () => ({ community_source_id: community.id, plain_source_id: plain.id }),
+  };
+}
+
+// 266-AC-1 (priitkustala/ai-news#266), in the form of communityReviewSet: the marked source fixture-community
+// on fixtures/feeds/community-retry.xml (once, never, good) and the unmarked source fixture-plain on
+// fixtures/feeds/plain-retry.xml (plainfail, plaingood), with the fields of 249-AC-1. Only the set's own
+// sources stay and no item is stored, so that no page outside the box is asked for.
+function communityRetrySet(ctx: SeedContext): Extra {
+  const at = new Date(Math.floor((ctx.now.getTime() - 4 * HOUR) / 1000) * 1000);
+  const fields: Partial<SourceRow> = { source_type: 'feed', ai_only: true, default_categories: ['other'], source_weight: 1 };
+  const community = source('fixture-community', 'Fixture community source',
+    fixtureFeed(ctx, 'community-retry.xml', { at: at.toISOString() }), { ...fields, content_review: true });
+  const plain = source('fixture-plain', 'Fixture plain source', fixtureFeed(ctx, 'plain-retry.xml', { at: at.toISOString() }), fields);
+  return {
+    sources: [community, plain],
+    adjust: (set) => {
+      set.sources = [community, plain];
+      set.items = [];
+    },
+    manifest: () => ({ community_source_id: community.id, plain_source_id: plain.id }),
+  };
+}
+
+// 266-AC-1-once (priitkustala/ai-news#266), in the form of communityRetrySet: only the marked source
+// fixture-community on fixtures/feeds/community-once.xml (once, good), so that once is the only story of
+// the run whose page fails. Only the set's own source stays and no item is stored.
+function communityRetryOnceSet(ctx: SeedContext): Extra {
+  const at = new Date(Math.floor((ctx.now.getTime() - 4 * HOUR) / 1000) * 1000);
+  const fields: Partial<SourceRow> = { source_type: 'feed', ai_only: true, default_categories: ['other'], source_weight: 1 };
+  const community = source('fixture-community', 'Fixture community source',
+    fixtureFeed(ctx, 'community-once.xml', { at: at.toISOString() }), { ...fields, content_review: true });
+  return {
+    sources: [community],
+    adjust: (set) => {
+      set.sources = [community];
+      set.items = [];
+    },
+    manifest: () => ({ community_source_id: community.id }),
+  };
+}
+
+// 266-AC-3 (priitkustala/ai-news#266), in the form of communityRetrySet: the marked source fixture-community
+// on fixtures/feeds/community-good.xml (good) and the unmarked source fixture-plain on
+// fixtures/feeds/plain-retry.xml (plainfail, plaingood), so that no story of the marked source has a page
+// that fails. Only the set's own sources stay and no item is stored.
+function communityRetryGoodSet(ctx: SeedContext): Extra {
+  const at = new Date(Math.floor((ctx.now.getTime() - 4 * HOUR) / 1000) * 1000);
+  const fields: Partial<SourceRow> = { source_type: 'feed', ai_only: true, default_categories: ['other'], source_weight: 1 };
+  const community = source('fixture-community', 'Fixture community source',
+    fixtureFeed(ctx, 'community-good.xml', { at: at.toISOString() }), { ...fields, content_review: true });
+  const plain = source('fixture-plain', 'Fixture plain source', fixtureFeed(ctx, 'plain-retry.xml', { at: at.toISOString() }), fields);
+  return {
+    sources: [community, plain],
+    adjust: (set) => {
+      set.sources = [community, plain];
+      set.items = [];
     },
     manifest: () => ({ community_source_id: community.id, plain_source_id: plain.id }),
   };

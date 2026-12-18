@@ -85,3 +85,13 @@ test('clusterItems: an unmarked copy represents its group before a marked one; e
     assert.equal(byTime.get('early')?.is_representative, true, `content_review ${mark}: the earlier`);
   }
 });
+
+test('retryPage tries the page of a marked source again until DIGEST_MAX_ATTEMPTS (priitkustala/ai-news#266)', () => {
+  const { retryPage } = digestModule;
+  assert.equal(typeof retryPage, 'function');
+  assert.equal(retryPage(true, 0), true);
+  assert.equal(retryPage(true, 1), true);
+  assert.equal(retryPage(true, 2), false);
+  assert.equal(retryPage(true, 3), false);
+  assert.equal(retryPage(false, 0), false);
+});

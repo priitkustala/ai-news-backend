@@ -49,7 +49,7 @@ test(
     // Then: stopped after the first item
     expect(result.exitCode, 'digest exits 0').toBe(0);
     expect(result.report, 'the last line is the stopped report').toEqual({
-      status: 'stopped', reason: 'http-401', pending: 3, stored: 1, article_skipped: 0, invalid: 0,
+      status: 'stopped', reason: 'http-401', pending: 3, stored: 1, article_skipped: 0, article_retry: 0, invalid: 0,
       stored_page: 1, stored_feed: 0, invalid_none: 0, invalid_link: 0, invalid_length: 0, invalid_sentences: 0, invalid_no_content: 0, given_up: 0, left: 2,
     });
     const record = await request.get(`${fixtures}/model-calls/${run}`);

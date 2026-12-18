@@ -32,8 +32,8 @@ async function stubReply(request: APIRequestContext, fixtures: string, mode: str
   return content as string;
 }
 
-const SUMMARY = /^digest: (done|budget|stopped \([^)]*\)), pending (\d+), stored (\d+) \(page (\d+), feed (\d+)\), article_skipped (\d+), invalid (\d+) \(none (\d+), link (\d+), length (\d+), sentences (\d+), no content (\d+)\), given_up (\d+), left (\d+)$/;
-const SUMMARY_KEYS = ['pending', 'stored', 'stored_page', 'stored_feed', 'article_skipped', 'invalid', 'invalid_none',
+const SUMMARY = /^digest: (done|budget|stopped \([^)]*\)), pending (\d+), stored (\d+) \(page (\d+), feed (\d+)\), article_skipped (\d+), article_retry (\d+), invalid (\d+) \(none (\d+), link (\d+), length (\d+), sentences (\d+), no content (\d+)\), given_up (\d+), left (\d+)$/;
+const SUMMARY_KEYS = ['pending', 'stored', 'stored_page', 'stored_feed', 'article_skipped', 'article_retry', 'invalid', 'invalid_none',
   'invalid_link', 'invalid_length', 'invalid_sentences', 'invalid_no_content', 'given_up', 'left'];
 
 function stderrLines(result: DigestResult): string[] {

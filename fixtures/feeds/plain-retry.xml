@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Plain retry (fixture)</title>
+    <link>https://plain.example.com/ai</link>
+    <description>Synthetic fixture feed of the ai-news local test environment.</description>
+    <!-- Every title and link of this feed is invented (priitkustala/ai-news#266, set 266-AC-1). -->
+    <item><title>{{run}}-plainfail an invented bus company pilots an AI planner for snow days</title><link>{{origin}}/digest-pages/missing/{{run}}-plainfail.html</link><description>An invented story about a snow day planner.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/missing/{{run}}-plainfail.html</guid></item>
+    <item><title>{{run}}-plaingood a pretend bakery trains a neural network to sort rye loaves</title><link>{{origin}}/digest-pages/long/{{run}}-plaingood.html</link><description>An invented story about sorting loaves.</description><pubDate>{{at_rfc822}}</pubDate><guid>{{origin}}/digest-pages/long/{{run}}-plaingood.html</guid></item>
+  </channel>
+</rss>

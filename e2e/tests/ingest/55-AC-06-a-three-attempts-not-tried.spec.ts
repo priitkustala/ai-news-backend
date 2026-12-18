@@ -61,7 +61,7 @@ test(
     // Then: both items stored, the older one from the feed text with the mark and its page not read
     expect(result.exitCode, 'digest exits 0').toBe(0);
     expect(result.report, 'the last line is the digest report').toEqual({
-      status: 'done', reason: null, pending: 2, stored: 2, article_skipped: 0, invalid: 0,
+      status: 'done', reason: null, pending: 2, stored: 2, article_skipped: 0, article_retry: 0, invalid: 0,
       stored_page: 1, stored_feed: 1, invalid_none: 0, invalid_link: 0, invalid_length: 0, invalid_sentences: 0, invalid_no_content: 0, given_up: 0, left: 0,
     });
     const record = await request.get(`${fixtures}/model-calls/${run}`);
