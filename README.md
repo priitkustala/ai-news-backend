@@ -17,7 +17,7 @@ A source is one row in `config/sources.json`, in the list under the key `sources
 - `ai_only` (optional): `true` marks an AI-only source, where every post counts as AI news. `false` or no `ai_only` means a general source, where only titles with an AI keyword count (a `reddit` source is AI-only by its kind, as before). A present value that is not `true` or `false` is refused before any connection.
 - `content_review` (optional): `true` marks a community source, whose stories the feed shows only while they hold a summary the app wrote from the article page itself (not one from the title and feed text, marked `[...]`, and not none); for such a source the summary step also asks the model to answer NONE for a page that is not AI news. `false` or no `content_review` shows every story as before. It is `true` for `hacker-news` and `lobsters-ai`. A present value that is not `true` or `false` is refused before any connection.
 
-After the owner merges the pull request with the new row, the owner starts the workflow deploy database by hand in Actions on main: it applies the pending migrations and then loads the list. A new kind of source is code and comes as its own item.
+After the owner merges the pull request with the new row, the owner starts the workflow deploy database by hand in Actions on main of the private job repository priitkustala/ai-news-laptop-ingest: it applies the pending migrations and then loads the list. A new kind of source is code and comes as its own item.
 
 ## Source bugs
 
@@ -25,7 +25,7 @@ With the dry run off, the last step of the ingest workflow, `file source bugs`, 
 
 ## Weekly backup
 
-The workflow `backup database` runs on Mondays at 03:00 UTC by itself and when the owner starts it by hand, in the environment `backup` (no approval step, runs of main only), as the backup reading role of migration 0023 (priitkustala/ai-news#247). Its first step after the checkout prints `write rights: N` and stops the run unless N is 0. The owner runs the statement below once in the SQL editor of the hosted database, with `<password>` replaced; the password is kept in the owner password manager and the address in the secret `MIGRATION_DATABASE_URL` of the environment `backup`, never in a file.
+The workflow `backup database` runs in the private job repository priitkustala/ai-news-laptop-ingest on Mondays at 03:00 UTC by itself and when the owner starts it by hand (no approval step, runs of its main only), as the backup reading role of migration 0023 (priitkustala/ai-news#247, priitkustala/ai-news#277). Its first step after the checkout prints `write rights: N` and stops the run unless N is 0. The owner runs the statement below once in the SQL editor of the hosted database, with `<password>` replaced; the password is kept in the owner password manager and the address in a repository secret of the private job repository, named in its README, never in a file.
 
 ```
 alter role backup_reader login password '<password>';
@@ -33,7 +33,7 @@ alter role backup_reader login password '<password>';
 
 ## Restore rehearsal
 
-The weekly workflow `backup database` (`.github/workflows/backup-database.yml`, priitkustala/ai-news-backend#72) keeps each backup as the artifact `database-dump-<run id>` for 30 days, encrypted to the owner key. This rehearsal proves once that such a backup can be read back. The owner does it once, by hand, never an agent. Never restore into staging, and never into the local stack of a working copy: only into the throwaway container below. The private key lives in the owner password manager. Nothing printed here is pasted anywhere except the two counts of step 6.
+The weekly workflow `backup database` of the private job repository priitkustala/ai-news-laptop-ingest (priitkustala/ai-news-backend#72, priitkustala/ai-news#277) keeps each backup as the artifact `database-dump-<run id>` for 30 days, encrypted to the owner key. This rehearsal proves once that such a backup can be read back. The owner does it once, by hand, never an agent. Never restore into staging, and never into the local stack of a working copy: only into the throwaway container below. The private key lives in the owner password manager. Nothing printed here is pasted anywhere except the two counts of step 6.
 
 Paste one block at a time, and answer what it asks before you paste the next.
 
@@ -43,7 +43,7 @@ The commands are for Git Bash on the owner laptop, with Docker, gh and gpg. `<ru
 
    ```
    mkdir restore-rehearsal && cd restore-rehearsal
-   gh run download <run id> --repo priitkustala/ai-news-backend --name database-dump-<run id>
+   gh run download <run id> --repo priitkustala/ai-news-laptop-ingest --name database-dump-<run id>
    ls
    ```
 

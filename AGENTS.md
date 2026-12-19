@@ -10,7 +10,7 @@ The backend services of ai-news: they collect AI-specific news, process it and s
 - Language/runtime: TypeScript on Node 22 (OD-03), compiled by tsc 7.0.2
 - Frameworks: none; pg 8.23.1 for PostgreSQL
 - Deployment: the ingest command runs as a GitHub Actions scheduled workflow of this repository against Supabase (OD-01 B), built at Release and run; nothing is deployed by #40
-- Database deployment: the workflow deploy database (.github/workflows/deploy-database.yml) runs only when the owner starts it by hand in Actions on main; a merge alone starts nothing. Its default dry run tries the pending migrations and rolls them back; with dry_run off it takes an encrypted backup first, then applies the pending migrations with `apply-migrations`, checks that none is left, and loads config/sources.json (priitkustala/ai-news-backend#80). Nothing is written to the hosted database by hand (owner, 2026-11-14).
+- Database deployment: the workflow deploy database of the private job repository priitkustala/ai-news-laptop-ingest runs only when the owner starts it by hand in Actions on its main (priitkustala/ai-news#277); a merge alone starts nothing. Its default dry run tries the pending migrations and rolls them back; with dry_run off it takes an encrypted backup first, then applies the pending migrations with `apply-migrations`, checks that none is left, and loads config/sources.json (priitkustala/ai-news-backend#80). Nothing is written to the hosted database by hand (owner, 2026-11-14).
 - Owning team: ai-news; team context: `ai-news-team-context`
 
 ## Build, Test, Run
@@ -73,8 +73,8 @@ A frontend instance pairs with one backend instance (see `ai-news-frontend`'s `A
 ## Rollback
 
 - A migration that fails rolls itself back: `apply-migrations` applies each pending file in its own transaction and stops at the first failure (`src/migrate.ts`).
-- A migration that applied but is wrong is fixed forward by a new migration file, tried in staging first and applied through the workflow deploy database. A file that was applied anywhere is never edited; there are no down migrations.
-- A restore from the encrypted backup of a deploy database run (its artifact `database-dump-<run id>`, kept 30 days) is done by a person with the private key from the owner password manager, never by an agent.
+- A migration that applied but is wrong is fixed forward by a new migration file, tried in staging first and applied through the workflow deploy database of the private job repository. A file that was applied anywhere is never edited; there are no down migrations.
+- A restore from the encrypted backup of a deploy database run of the private job repository (its artifact `database-dump-<run id>`, kept 30 days) is done by a person with the private key from the owner password manager, never by an agent.
 - Apart from that restore, no manual SQL against production.
 
 ## Protected Areas
