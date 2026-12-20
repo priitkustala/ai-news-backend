@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { failIfSchemaBehind, schemaBehind, SchemaBehindError } from '../dist/ingest/schema-behind.js';
 
 const line = (message, code) =>
-  `database is behind the code: ${message} (SQLSTATE ${code}); probably a migration in db/migrations is not applied yet: run the workflow deploy database on main with the dry run off`;
+  `database is behind the code: ${message} (SQLSTATE ${code}); probably a migration in db/migrations is not applied yet: run the workflow deploy database of priitkustala/ai-news-laptop-ingest on its main with the dry run off`;
 
 const databaseError = (message, code) => Object.assign(new Error(message), { code });
 

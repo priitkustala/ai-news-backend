@@ -69,7 +69,7 @@ test('ingest on a database without the column ai_only exits 4 with the line of a
   const lines = run.stderr.split('\n').filter((line) => line.trim() !== '');
   assert.ok(lines.length > 0, 'the standard error has a non-empty line');
   const last = lines[lines.length - 1];
-  for (const part of ['database is behind the code', 'ai_only', '42703', 'probably', 'deploy database']) {
+  for (const part of ['database is behind the code', 'ai_only', '42703', 'probably', 'deploy database', 'ai-news-laptop-ingest']) {
     assert.ok(last.includes(part), `the last line holds ${part}: ${last}`);
   }
   assert.equal(run.stdout, '', 'the standard output is empty');
