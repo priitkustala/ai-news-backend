@@ -16,7 +16,7 @@ export function schemaBehind(error: unknown): SchemaBehindError | undefined {
   const code = (error as { code?: unknown }).code;
   if (typeof code !== 'string' || !BEHIND_CODES.has(code)) return undefined;
   return new SchemaBehindError(
-    `database is behind the code: ${error.message} (SQLSTATE ${code}); probably a migration in db/migrations is not applied yet: run the workflow deploy database on main with the dry run off`,
+    `database is behind the code: ${error.message} (SQLSTATE ${code}); probably a migration in db/migrations is not applied yet: run the workflow deploy database of priitkustala/ai-news-laptop-ingest on its main with the dry run off`,
     error,
   );
 }
