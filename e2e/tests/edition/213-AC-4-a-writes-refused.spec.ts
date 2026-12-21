@@ -1,14 +1,18 @@
 // 213-AC-4a (@surface-api, project api): priitkustala/ai-news#213 (ED-1), criterion AC-4.
-// The approved settlement 159 of 2026-11-24: the guest role and the signed-in role read published
-// editions only; no role of the app inserts, updates or deletes an edition or a story.
+// The approved settlement 159 of 2026-11-24: the guest role reads published editions only and writes
+// none. Changed by priitkustala/ai-news#301 and the approved settlement 261 of 2026-12-21 (ruling of
+// 2026-12-21): the signed-in owner writes the stories and ticker lines of a draft only, so an approved
+// edition is read only for the owner as well.
 // Given the seed radarnik-edition, the guest (no sign-in) and the signed-in owner, when each tries an
-// insert, an update and a delete on editions and on edition_stories through the REST interface, then
-// every write is refused with an authorization error (401 or 403) and a read after shows the published
-// rows, the editions and the stories unchanged in count and content.
+// insert, an update and a delete on editions and on edition_stories of yesterday's approved edition
+// through the REST interface, then every write of the guest is refused with an authorization error
+// (401 or 403); for the owner, a write it has no grant for or whose policy check fails is refused
+// with 403, and an update or a delete of a story matches no row (200 with an empty array); a read
+// after shows the published rows, the editions and the stories unchanged in count and content.
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
-import { expectRows, isAuthorizationRefusal, readRelation, signIn, writeRelation, type Row } from '../../support/data';
+import { expectRows, isAuthorizationRefusal, readRelation, signIn, writeRelation, type Row, type WriteResult } from '../../support/data';
 
 // The Tallinn date offset by whole days from today's, computed as the seed computes it.
 function tallinnDay(offset: number): string {
@@ -18,8 +22,25 @@ function tallinnDay(offset: number): string {
 
 const RELATIONS = ['edition_published', 'editions', 'edition_stories'];
 
+// What the settled design of #301 gives each owner write on an approved edition: 'refused' is an
+// authorization refusal (no grant, or a failed policy check), 'no row' an answer 200 with an empty array.
+const OWNER_EXPECTED: Record<string, 'refused' | 'no row'> = {
+  'insert editions': 'refused', // no insert grant on editions for the signed-in role
+  'insert edition_stories': 'refused', // the insert policy checks that the edition is a draft
+  'update editions': 'refused', // the update grant covers ticker_lines only, not status
+  'update edition_stories': 'no row', // the update policy matches no story of an approved edition
+  'delete editions': 'refused', // no delete grant on editions for the signed-in role
+  'delete edition_stories': 'no row', // the delete policy matches no story of an approved edition
+};
+
+function ownerOutcome(result: WriteResult): string {
+  if (result.status === 403) return 'refused';
+  if (result.status === 200 && Array.isArray(result.rows) && result.rows.length === 0) return 'no row';
+  return `status ${result.status}`;
+}
+
 test(
-  '213-AC-4a: every insert, update and delete of the guest and the owner on editions and edition_stories is refused',
+  '213-AC-4a: every write of the guest on editions and edition_stories is refused; every write of the owner on an approved edition is refused or matches no row (#301)',
   { tag: ['@journey-edition', '@surface-api', '@story-213'] },
   async ({ request }) => {
     // The seed and the sign-in run as commands and take tens of seconds on the local stack
@@ -60,9 +81,14 @@ test(
         'delete edition_stories': await writeRelation(request, 'edition_stories', 'DELETE', {}, token, storyFilter),
       };
 
-      // Then: each write is refused with an authorization error
       for (const [name, result] of Object.entries(attempts)) {
-        expect(isAuthorizationRefusal(result), `${who}: ${name} is refused with 401 or 403 (got ${result.status}: ${result.body.slice(0, 200)})`).toBe(true);
+        if (token === undefined) {
+          // Then: each write of the guest is refused with an authorization error
+          expect(isAuthorizationRefusal(result), `${who}: ${name} is refused with 401 or 403 (got ${result.status}: ${result.body.slice(0, 200)})`).toBe(true);
+        } else {
+          // Then: each write of the owner gives what the settled design of #301 gives it
+          expect(ownerOutcome(result), `${who}: ${name} on the approved edition (got ${result.status}: ${result.body.slice(0, 200)})`).toBe(OWNER_EXPECTED[name]);
+        }
       }
 
       // Then: a read after shows every relation unchanged in count and content
