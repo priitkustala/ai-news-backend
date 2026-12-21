@@ -1,0 +1,80 @@
+// 301-DD-09a (@surface-api, project api): priitkustala/ai-news#301 (DDB-1), criterion DD-09.
+// The approved settlement 261 of 2026-12-21: the approval is checked in the database; an edition without a
+// story at position 1 (the lead) is refused with its reason and nothing changes.
+// Given the seed radarnik-edition and a draft the job role adds for ten days ahead (the Tallinn date) with
+// stories at positions 2 and 3 and none at 1, when the owner approves it through the REST interface, then
+// the approval is refused with the message A lead story is missing. Make one story the lead before
+// approving. and the owner reads the edition with status draft.
+import { test, expect } from '@playwright/test';
+import { runMarker } from '../../support/env';
+import { seed } from '../../support/job';
+import { jobSql } from '../../support/job-sql';
+import { expectRows, readRelation, signIn, writeRelation } from '../../support/data';
+
+// The Tallinn date offset by whole days from today's, computed as the seed computes it.
+function tallinnDay(offset: number): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date());
+  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+// A draft added as the job role with one ticker line and complete stories at the given positions.
+async function jobDraft(run: string, date: string, positions: number[]): Promise<string> {
+  const edition = await jobSql(
+    'insert into public.editions (edition_date, status, ticker_lines) values ($1, $2, $3) returning id',
+    [date, 'draft', [`${run} synthetic ticker line`]],
+  );
+  expect(edition.error, 'the job role adds a draft edition').toBeUndefined();
+  expect(edition.rows.length, 'the job role reads back the id of its draft').toBe(1);
+  const id = String(edition.rows[0].id);
+  for (const position of positions) {
+    const story = await jobSql(
+      'insert into public.edition_stories (edition_id, position, title, category, what_happened, why_it_matters, your_move, ' +
+        'source_name, original_url, published_on, reading_minutes) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)',
+      [id, position, `${run} draft story ${position}: synthetic headline`, 'research', 'Synthetic account of what happened.',
+        'Synthetic reason why it matters.', 'Synthetic next step.', 'Fixture Edition Source',
+        `https://edition.example.test/${run}/draft-${position}`, date, 2],
+    );
+    expect(story.error, `the job role adds story ${position} to its draft`).toBeUndefined();
+  }
+  return id;
+}
+
+// The message of a refusal the REST interface answers (its JSON field message), else the body itself.
+function messageOf(body: string): string {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (parsed !== null && typeof parsed === 'object' && typeof (parsed as { message?: unknown }).message === 'string') {
+      return (parsed as { message: string }).message;
+    }
+  } catch {
+    // not JSON: the body itself is the message
+  }
+  return body;
+}
+
+test(
+  '301-DD-09a: an approval without a lead story is refused with its message; the edition stays a draft',
+  { tag: ['@journey-edition', '@surface-api', '@story-301'] },
+  async ({ request }) => {
+    // The seed and the sign-in run as commands and take tens of seconds on the local stack
+    test.setTimeout(120_000);
+    // Given: the seed radarnik-edition, marked with this run, and a draft without a lead story
+    const run = runMarker();
+    seed('radarnik-edition', run);
+    const owner = signIn('owner');
+    const id = await jobDraft(run, tallinnDay(10), [2, 3]);
+    const stories = expectRows(await readRelation(request, 'edition_stories', owner, `edition_id=eq.${id}&order=position`), 'the owner reads the draft\'s stories');
+    expect(stories.map((row) => row.position), 'the owner reads the stories at positions 2 and 3, none at 1').toEqual([2, 3]);
+
+    // When: the owner approves the draft
+    const approve = await writeRelation(request, 'rpc/approve_edition', 'POST', { edition_id: id }, owner);
+
+    // Then: the approval is refused with the lead message
+    expect(messageOf(approve.body), `the approval is refused with the lead message (status ${approve.status})`)
+      .toBe('A lead story is missing. Make one story the lead before approving.');
+    expect(approve.status, 'the refusal is an error answer').toBeGreaterThanOrEqual(400);
+    // Then: the edition stays a draft
+    const after = expectRows(await readRelation(request, 'editions', owner, `id=eq.${id}`), 'the owner reads the edition after');
+    expect(after.map((row) => row.status), 'the edition stays a draft').toEqual(['draft']);
+  },
+);
