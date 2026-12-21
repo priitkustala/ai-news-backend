@@ -370,13 +370,18 @@ function markedItems(ctx: SeedContext, set: FixtureSet, suffixes: string[], cate
     item(src(set, 'openai-news'), `${ctx.run}${suffix}`, `${ctx.run}${suffix} synthetic headline`, category, ago(ctx, (index + 1) * HOUR)));
 }
 
+// The Tallinn date of the seed time moved by `offset` days; an edition is dated by it (priitkustala/ai-news#213).
+function tallinnDay(ctx: SeedContext, offset: number): string {
+  const tallinn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(ctx.now);
+  return isoDate(new Date(Date.parse(`${tallinn}T00:00:00Z`) + offset * DAY));
+}
+
 // radarnik-edition (priitkustala/ai-news#213): dated by the Tallinn date of the seed time. An approved edition for
 // yesterday with two ticker lines and six stories, one per category and a second research story; an approved edition
 // for tomorrow with three stories, whose publish time (07:00 Europe/Tallinn) has not passed; a draft edition for the
 // day before yesterday with two stories. Each title starts with the run marker and names its edition.
 function radarnikEditions(ctx: SeedContext): EditionRow[] {
-  const tallinn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(ctx.now);
-  const day = (offset: number) => isoDate(new Date(Date.parse(`${tallinn}T00:00:00Z`) + offset * DAY));
+  const day = (offset: number) => tallinnDay(ctx, offset);
   const edition = (label: string, offset: number, status: EditionRow['status'], categories: Category[], tickerLines: string[]): EditionRow => ({
     edition_date: day(offset),
     status,
@@ -827,6 +832,10 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   'card-text': (ctx) => storedCardText(ctx),
   // priitkustala/ai-news#213 (ED-1): one dated Radarnik edition a day, shown from 07:00 Tallinn time.
   'radarnik-edition': (ctx) => ({ editions: radarnikEditions(ctx) }),
+  // priitkustala/ai-news#299 (SFB-1): sources to switch off on the Feed tab, two of them MIT sources.
+  'source-filter': (ctx) => sourceFilter(ctx),
+  // priitkustala/ai-news#299 (SFB-1, SF-07): source-filter and a source that was not in its feed.
+  'source-filter-later': (ctx) => sourceFilterLater(ctx),
 };
 
 // card-text (priitkustala/ai-news#210, Scope 3, for the frontend's scenarios): the base seed and three
@@ -880,6 +889,80 @@ function storedCardText(ctx: SeedContext): Extra {
       summary_lengths: summaries.map((summary) => summary.length),
       digest_lengths: digests.map((digest) => (digest === null ? null : digest.length)),
     }),
+  };
+}
+
+// The stories of a source-filter set as the frontend's scenarios read them: id, title, the name the story
+// shows (source_name) and the category.
+function sourceFilterStories(set: FixtureSet, items: ItemRow[]) {
+  return items.map((row) => ({ id: row.id, title: row.title, source_name: nameOf(set, row.source_id), category: row.category }));
+}
+
+// source-filter (priitkustala/ai-news#299, for the frontend's scenarios of the source filter and SF-04 and SF-05 of
+// SFB-2): the base seed, the sources MIT News AI topic and MIT Technology Review AI named as config/sources.json
+// names them, and stories titled `<run>-sf-<key>`, published 10 to 80 minutes ago. Research stories come from
+// the two MIT sources only (the base seed holds none); OpenAI News and TechCrunch AI get a story each in another
+// category; `bookmark_id` names the story of MIT News AI topic the bookmark scenario bookmarks. An approved edition
+// of yesterday (Tallinn date) holds a story of MIT News AI topic and one of OpenAI News.
+function sourceFilter(ctx: SeedContext): Extra & Required<Pick<Extra, 'sources' | 'items' | 'manifest'>> {
+  const mitNews = source('mit-news-ai', 'MIT News AI topic', fixtureFeed(ctx, 'ok.xml'));
+  const mitReview = source('mit-technology-review-ai', 'MIT Technology Review AI', fixtureFeed(ctx, 'ok.xml'));
+  const story = (from: SourceRow, key: string, category: Category, index: number) =>
+    item(from, `${ctx.run}-sf-${key}`, `${ctx.run}-sf-${key} synthetic ${category} headline`, category, ago(ctx, (index + 1) * 10 * MINUTE));
+  const bookmark = story(mitNews, 'mit-news-bookmark', 'research', 2);
+  const own = [
+    story(mitNews, 'mit-news-research', 'research', 0),
+    story(mitNews, 'mit-news-releases', 'releases', 1),
+    bookmark,
+    story(mitReview, 'mit-review-research', 'research', 3),
+    story(mitReview, 'mit-review-business', 'business', 4),
+  ];
+  const editionStories: [string, Category][] = [[mitNews.name, 'research'], ['OpenAI News', 'releases']];
+  const edition: EditionRow = {
+    edition_date: tallinnDay(ctx, -1),
+    status: 'approved',
+    ticker_lines: [`${ctx.run} synthetic source-filter ticker line`],
+    stories: editionStories.map(([sourceName, category], index) => ({
+      position: index + 1,
+      title: `${ctx.run} source-filter edition story ${index + 1}: synthetic ${category} headline`,
+      category,
+      what_happened: `Synthetic account of what happened in source-filter edition story ${index + 1}.`,
+      why_it_matters: `Synthetic reason why source-filter edition story ${index + 1} matters.`,
+      your_move: `Synthetic next step after source-filter edition story ${index + 1}.`,
+      source_name: sourceName,
+      original_url: `https://edition.example.test/${ctx.run}/source-filter-${index + 1}`,
+      published_on: tallinnDay(ctx, -1),
+      reading_minutes: 2,
+    })),
+  };
+  return {
+    sources: [mitNews, mitReview],
+    items: own,
+    editions: [edition],
+    adjust: (set) => {
+      set.items.push(story(src(set, 'openai-news'), 'openai-releases', 'releases', 5), story(src(set, 'techcrunch-ai'), 'techcrunch-business', 'business', 6));
+    },
+    manifest: (set) => ({
+      stories: sourceFilterStories(set, set.items.filter((row) => row.title.startsWith(`${ctx.run}-sf-`))),
+      bookmark_id: bookmark.id,
+      edition: { edition_date: edition.edition_date, stories: edition.stories.map((s) => ({ title: s.title, source_name: s.source_name })) },
+    }),
+  };
+}
+
+// source-filter-later (priitkustala/ai-news#299, SF-07): source-filter and the source EU AI Act Newsletter, which no
+// story of source-filter's feed shows, with two Policy stories titled `<run>-sf-later-<n>`, published 5 and 15
+// minutes ago. Seeded after source-filter, the feed then holds every story it held and the new source's two.
+function sourceFilterLater(ctx: SeedContext): Extra {
+  const base = sourceFilter(ctx);
+  const later = source('eu-ai-act-newsletter', 'EU AI Act Newsletter', fixtureFeed(ctx, 'ok.xml'));
+  const items = [1, 2].map((n) =>
+    item(later, `${ctx.run}-sf-later-${n}`, `${ctx.run}-sf-later-${n} synthetic policy headline`, 'policy', ago(ctx, (2 * n - 1) * 5 * MINUTE)));
+  return {
+    ...base,
+    sources: [...base.sources, later],
+    items: [...base.items, ...items],
+    manifest: (set) => ({ ...base.manifest(set), later_source_name: later.name, later_stories: sourceFilterStories(set, items) }),
   };
 }
 
