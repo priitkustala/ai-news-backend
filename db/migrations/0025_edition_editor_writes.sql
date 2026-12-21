@@ -61,7 +61,7 @@ create function public.approve_edition(edition_id uuid)
   language plpgsql security definer set search_path = ''
   as $$
   declare
-    story record;
+    story_position integer;
     empty_field text;
     words bigint;
   begin
@@ -76,21 +76,20 @@ create function public.approve_edition(edition_id uuid)
                     where s.edition_id = approve_edition.edition_id and s.position = 1) then
       raise exception 'A lead story is missing. Make one story the lead before approving.';
     end if;
-    -- a text is empty when it holds no character but white space
-    for story in
-      select s.position, s.title, s.what_happened, s.why_it_matters, s.your_move
-        from public.edition_stories s
-       where s.edition_id = approve_edition.edition_id
-       order by s.position
-    loop
-      empty_field := case when story.title !~ '\S' then 'Title'
-                          when story.what_happened !~ '\S' then 'What happened'
-                          when story.why_it_matters !~ '\S' then 'Why it matters'
-                          when story.your_move !~ '\S' then 'Your move' end;
-      if empty_field is not null then
-        raise exception 'Story % has an empty %. Fill it in before approving.', story.position, empty_field;
-      end if;
-    end loop;
+    -- a text is empty when it holds no character but white space; the first empty field is the one of the
+    -- lowest position, and within a story Title, What happened, Why it matters, Your move in that order
+    select s.position, f.name into story_position, empty_field
+      from public.edition_stories s
+      cross join lateral (values (1, 'Title', s.title),
+                                 (2, 'What happened', s.what_happened),
+                                 (3, 'Why it matters', s.why_it_matters),
+                                 (4, 'Your move', s.your_move)) as f(priority, name, body)
+     where s.edition_id = approve_edition.edition_id and f.body !~ '\S'
+     order by s.position, f.priority
+     limit 1;
+    if empty_field is not null then
+      raise exception 'Story % has an empty %. Fill it in before approving.', story_position, empty_field;
+    end if;
     -- the words a reader sees: every ticker line, and each story title and What happened; a word is a
     -- run of characters between white space
     select coalesce((select sum((select count(*) from regexp_matches(t.line, '\S+', 'g')))
