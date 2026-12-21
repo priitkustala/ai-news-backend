@@ -1,9 +1,12 @@
 // 213-AC-3a (@surface-api, project api): priitkustala/ai-news#213 (ED-1), criterion AC-3.
-// The approved settlement 159 of 2026-11-24: only an approved edition is ever published; a draft is
-// read by no role of the app, signed in or not.
+// The approved settlement 159 of 2026-11-24: only an approved edition is ever published; the guest reads
+// no draft. Changed by priitkustala/ai-news#301 and the approved settlement 261 of 2026-12-21 (ruling of
+// 2026-12-21): the signed-in owner selects every edition and story, drafts included, outside the view.
 // Given the seed radarnik-edition with a draft edition for the day before yesterday (the Tallinn date),
 // when the guest and the signed-in owner read edition_published, editions and edition_stories, then
-// yesterday's edition is there for each and no row of the draft is returned by any read.
+// yesterday's edition is there for each; no row of the draft is in edition_published for either; the
+// guest reads no row of the draft in editions or edition_stories; the owner reads the one draft row in
+// editions and its two stories in edition_stories.
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
@@ -16,7 +19,7 @@ function tallinnDay(offset: number): string {
 }
 
 test(
-  '213-AC-3a: the draft edition is hidden from the guest and the owner in the view and both tables',
+  '213-AC-3a: the draft edition is hidden from the guest in the view and both tables, and from the owner in the view; the owner reads the draft in both tables (#301)',
   { tag: ['@journey-edition', '@surface-api', '@story-213'] },
   async ({ request }) => {
     // The seed and the sign-in run as commands and take tens of seconds on the local stack
@@ -37,15 +40,23 @@ test(
 
       // When: the persona reads editions
       const editions = expectRows(await readRelation(request, 'editions', token), `${who} reads editions`);
-      // Then: yesterday's edition row is present; the draft's is not
+      // Then: yesterday's edition row is present; the draft's only for the owner (#301)
       expect(editions.filter((row) => row.edition_date === yesterday).length, `${who}: yesterday's edition is in editions`).toBe(1);
-      expect(editions.filter((row) => row.edition_date === draft), `${who}: no row of the draft in editions`).toEqual([]);
+      if (token === undefined) {
+        expect(editions.filter((row) => row.edition_date === draft), `${who}: no row of the draft in editions`).toEqual([]);
+      } else {
+        expect(editions.filter((row) => row.edition_date === draft).length, `${who}: the one row of the draft in editions`).toBe(1);
+      }
 
       // When: the persona reads edition_stories
       const stories = expectRows(await readRelation(request, 'edition_stories', token), `${who} reads edition_stories`);
-      // Then: yesterday's stories are present; none of the draft's
+      // Then: yesterday's stories are present; the draft's two only for the owner (#301)
       expect(stories.filter((row) => titleOf(row).startsWith(`${run} yesterday `)).length, `${who}: yesterday's stories are in edition_stories`).toBe(6);
-      expect(stories.filter((row) => titleOf(row).startsWith(`${run} draft `)).map(titleOf), `${who}: no story of the draft in edition_stories`).toEqual([]);
+      if (token === undefined) {
+        expect(stories.filter((row) => titleOf(row).startsWith(`${run} draft `)).map(titleOf), `${who}: no story of the draft in edition_stories`).toEqual([]);
+      } else {
+        expect(stories.filter((row) => titleOf(row).startsWith(`${run} draft `)).length, `${who}: the two stories of the draft in edition_stories`).toBe(2);
+      }
     }
   },
 );
