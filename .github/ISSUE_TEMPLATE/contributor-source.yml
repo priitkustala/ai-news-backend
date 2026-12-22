@@ -1,0 +1,93 @@
+name: Source request
+description: A news source that AI News should read.
+title: "Source request: "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the source. Answer every question; the team checks the address and the examples and makes the final decision.
+  - type: input
+    id: name
+    attributes:
+      label: Source name
+      description: The name readers know it by.
+    validations:
+      required: true
+  - type: input
+    id: address
+    attributes:
+      label: Address of the feed or page
+      description: The address of its RSS or Atom feed, of its news page or of its subreddit.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - "RSS or Atom feed"
+        - "News page with no feed"
+        - "Subreddit"
+        - "Other or not sure"
+    validations:
+      required: true
+  - type: dropdown
+    id: ai_only
+    attributes:
+      label: Is every post about AI?
+      options:
+        - "Yes"
+        - "No, only some"
+        - "Not sure"
+    validations:
+      required: true
+  - type: checkboxes
+    id: categories
+    attributes:
+      label: Categories
+      description: Tick at least one.
+      options:
+        - label: releases
+        - label: research
+        - label: policy
+        - label: business
+        - label: other
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Two example posts from the last month
+      description: The address and the date of each post.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why readers want it
+      description: What would readers gain from this source?
+    validations:
+      required: true
+  - type: dropdown
+    id: relevance
+    attributes:
+      label: Relevance
+      description: How close is this to what AI News is for (finding, reading and trusting AI news on an iPhone)?
+      options:
+        - "3 Core: it is about finding, reading or trusting the news"
+        - "2 Supporting: it helps the core but is not the core"
+        - "1 Peripheral or not sure"
+    validations:
+      required: true
+  - type: dropdown
+    id: importance
+    attributes:
+      label: Importance
+      description: How much does this matter to the people who read the news in the app?
+      options:
+        - "3 High: they cannot read, or they lose or see wrong things"
+        - "2 Medium: they are slowed or annoyed but can carry on"
+        - "1 Low: nice to have"
+    validations:
+      required: true
