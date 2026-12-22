@@ -65,7 +65,7 @@ test(
   '302-DD-04a: a failed model request stores nothing and is not tried again; the next day drafts its own next date',
   { tag: ['@journey-edition', '@surface-job', '@story-302'] },
   async ({ request }) => {
-    // The seed, the sign-in and three draft runs run as commands and take tens of seconds on the local stack
+    // The seed, the sign-in and four draft runs run as commands and take tens of seconds on the local stack
     test.setTimeout(120_000);
     // Given: the seed radarnik-edition, the feed stories of the last day, a run date ten days ahead and its completed cloud run
     const run = runMarker();
@@ -91,6 +91,17 @@ test(
     const seeded = expectRows(await readRelation(request, 'editions', owner), 'the owner reads the editions after the failure');
     expect(seeded.length, 'the editions are as before the failure').toBe(before.length);
     expect(seeded.some((row) => row.edition_date === passedOver), 'no edition of the next date').toBe(false);
+
+    // When: a second start of the same day runs draft at once, the run row as the first start left it (still
+    // within the job time limit)
+    const again = draft(runDate, failing);
+
+    // Then: it exits 0 and makes no call: the failed first start held the day's one attempt
+    expect(again.exitCode, `the second start exits 0 (stderr: ${again.stderr.trim()})`).toBe(0);
+    expect(again.stderr, 'the second start writes its one draft line').toContain(`draft: ${passedOver}: not first start`);
+    expect((await modelCalls(request, fixtures, run)).length, 'still one model call within the time limit: no retry').toBe(1);
+    const none = expectRows(await readRelation(request, 'editions', owner, `edition_date=eq.${passedOver}`), 'the owner reads the next date after the second start');
+    expect(none.length, 'no edition of the next date after the second start').toBe(0);
 
     // When: a later start of the same day runs draft (the run row ended six hours ago)
     await completedRun(runDate, 6);

@@ -3,10 +3,11 @@
 // the feed stories of the last 24 hours with one model request, and stores it as a draft as the job role (the
 // grants of db/migrations/0025_edition_editor_writes.sql). The outcomes in their order: an edition of the next
 // date exists; not the first start of the day (the cloud run row of the run date is completed and ended no more
-// than FIRST_START_MINUTES, the job time limit, before now); no feed story; no model key (skipped, as digest);
-// a failed request, a refused reply or a failed store; drafted. Each writes one line on standard error starting
-// draft: <next date>:. A failure stores nothing and is not tried again; a reply above the 400 words a reader sees
-// is stored as it is. It connects with DATABASE_URL only, the job role.
+// than FIRST_START_MINUTES, the job time limit, before now, and no start of the day has claimed the attempt yet);
+// no feed story; no model key (skipped, as digest); a failed request, a refused reply or a failed store; drafted.
+// Each writes one line on standard error starting draft: <next date>:. A failure stores nothing and is not tried
+// again; a reply above the 400 words a reader sees is stored as it is. It connects with DATABASE_URL only, the job
+// role.
 import { inTransaction, withClient, type Client } from '../db.js';
 import { DEFAULT_API_BASE, DIGEST_MODEL, MODEL_TIMEOUT_MS } from '../digest/digest.js';
 import { CATEGORIES, decodeReply, nextDate, readingMinutes, visibleWords, type DraftReply } from './reply.js';
@@ -46,18 +47,29 @@ type FeedStory = {
   published_on: string;
 };
 
+// The model's answer as it came: the HTTP status and the body text.
+type ModelAnswer = { status: number; body: string };
+
+function causeOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 async function editionExists(client: Client, date: string): Promise<boolean> {
   const result = await client.query('select 1 from public.editions where edition_date = $1', [date]);
   return result.rows.length > 0;
 }
 
-// The first start of the day (assumption A-3): the cloud run of the run date is completed and ended within the
-// job time limit before now; a later start of the same day finds it ended longer ago.
-async function firstStart(client: Client, runDate: string): Promise<boolean> {
+// The first start of the day (assumption A-3) claims the day's one draft attempt (DD-04): the cloud run of the run
+// date is completed and ended within the job time limit before now, and its counts hold no key draft_attempted_at
+// yet; the one update adds that key, so a row back means this start holds the attempt and any later start of the
+// day, even one within the time limit, gets no row.
+async function claimFirstStart(client: Client, runDate: string): Promise<boolean> {
   const result = await client.query(
-    `select 1 from public.ingestion_runs
+    `update public.ingestion_runs set counts = counts || jsonb_build_object('draft_attempted_at', now()::text)
       where run_date = $1 and runner = 'cloud' and status = 'completed'
-        and ended_at >= now() - make_interval(mins => $2::int) and ended_at <= now()`,
+        and ended_at >= now() - make_interval(mins => $2::int) and ended_at <= now()
+        and not (counts ? 'draft_attempted_at')
+      returning id`,
     [runDate, FIRST_START_MINUTES],
   );
   return result.rows.length > 0;
@@ -82,16 +94,14 @@ async function feedStories(client: Client): Promise<FeedStory[]> {
   return result.rows;
 }
 
-// The one model request: the content of the reply, or an error naming the cause.
-async function askModel(key: string, stories: FeedStory[]): Promise<string> {
+// The one model request: its status and body, or an error naming a timeout or a network failure with its cause.
+async function requestModel(key: string, stories: FeedStory[]): Promise<ModelAnswer> {
   const base = process.env.DIGEST_API_BASE || DEFAULT_API_BASE;
   const user = JSON.stringify(stories.map((story, index) => ({
     n: index + 1, title: story.title, source_name: story.source_name, category: story.category, text: story.text,
   })));
-  let response: Response;
-  let body: string;
   try {
-    response = await fetch(`${base}/chat/completions`, {
+    const response = await fetch(`${base}/chat/completions`, {
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -102,17 +112,22 @@ async function askModel(key: string, stories: FeedStory[]): Promise<string> {
       }),
       signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     });
-    body = await response.text();
+    return { status: response.status, body: await response.text() };
   } catch (error) {
     const kind = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'timeout' : 'network';
-    throw new Error(`request ${kind} (${error instanceof Error ? error.message : String(error)})`);
+    throw new Error(`request ${kind} (${causeOf(error)})`);
   }
-  if (response.status < 200 || response.status > 299) throw new Error(`request http-${response.status}`);
+}
+
+// The content of the model's answer: a status outside 2xx, an envelope that is not JSON or one without a text
+// content is an error naming it.
+function readAnswer(answer: ModelAnswer): string {
+  if (answer.status < 200 || answer.status > 299) throw new Error(`request http-${answer.status}`);
   let content: unknown;
   try {
-    content = (JSON.parse(body) as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content;
+    content = (JSON.parse(answer.body) as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content;
   } catch (error) {
-    throw new Error(`unreadable answer (${error instanceof Error ? error.message : String(error)})`);
+    throw new Error(`unreadable answer (${causeOf(error)})`);
   }
   if (typeof content !== 'string') throw new Error('unreadable answer (no content)');
   return content;
@@ -144,14 +159,16 @@ async function store(client: Client, date: string, reply: DraftReply, stories: F
 // The request, the decoder and the store; a failure of any of them comes back as its cause, nothing stored.
 async function draftEdition(client: Client, key: string, date: string, stories: FeedStory[]): Promise<DraftReply | { failed: string }> {
   try {
-    const reply = decodeReply(await askModel(key, stories), stories.length);
+    const reply = decodeReply(readAnswer(await requestModel(key, stories)), stories.length);
     await store(client, date, reply, stories);
     return reply;
   } catch (error) {
-    return { failed: error instanceof Error ? error.message : String(error) };
+    return { failed: causeOf(error) };
   }
 }
 
+// A start that claimed the attempt and then finds no feed story or no model key keeps its claim, so a later start
+// that day prints not first start: DD-04 allows no second request that day.
 export async function draft(runDate: string, log: (line: string) => void): Promise<DraftReport> {
   const next = nextDate(runDate);
   const report: DraftReport = { status: 'drafted', next_date: next, reason: null, feed_stories: 0, stories: 0, words: 0 };
@@ -163,7 +180,7 @@ export async function draft(runDate: string, log: (line: string) => void): Promi
   };
   return withClient('DATABASE_URL', async (client) => {
     if (await editionExists(client, next)) return end('exists', 'exists');
-    if (!(await firstStart(client, runDate))) return end('not first start', 'not first start');
+    if (!(await claimFirstStart(client, runDate))) return end('not first start', 'not first start');
     const stories = await feedStories(client);
     report.feed_stories = stories.length;
     if (stories.length === 0) return end('no feed story', 'no feed story');
