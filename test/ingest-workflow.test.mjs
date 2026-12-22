@@ -117,9 +117,24 @@ test('the digest step runs the command only with the dry run off, its key from t
   ]);
 });
 
-test('DIGEST_API_KEY is in no other step and not in the job\'s environment', () => {
+// priitkustala/ai-news#302 (DDB-2): the step draft, directly after digest, drafts the next day's Daily debrief with
+// the same condition and the key of the digest step.
+test('a step named draft comes directly after digest, with its condition and the key of the digest step', () => {
+  const all = steps();
+  const digest = all.findIndex((step) => step[0] === '      - name: digest');
+  assert.ok(digest >= 0, 'the step digest exists');
+  assert.deepEqual(all[digest + 1], [
+    '      - name: draft',
+    '        if: ${{ github.event_name == \'schedule\' || inputs.dry_run == false }}',
+    '        env:',
+    '          DIGEST_API_KEY: ${{ secrets.DIGEST_API_KEY }}',
+    '        run: node dist/cli.js draft "${RUN_DATE:-$(date -u +%F)}"',
+  ]);
+});
+
+test('DIGEST_API_KEY is in no step other than digest and draft and not in the job\'s environment', () => {
   for (const step of steps()) {
-    if (step[0] === '      - name: digest') continue;
+    if (step[0] === '      - name: digest' || step[0] === '      - name: draft') continue;
     assert.equal(step.some((line) => line.includes('DIGEST_API_KEY')), false, `step ${step[0].trim()}`);
   }
   assert.equal(jobEnv().some((line) => line.includes('DIGEST_API_KEY')), false);

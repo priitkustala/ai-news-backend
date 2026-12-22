@@ -92,6 +92,16 @@ export function digest(env: Record<string, string>): DigestResult {
   return { ...result, report: lastJsonObject(result.stdout) };
 }
 
+// The Daily debrief draft of priitkustala/ai-news#302 (DDB-2): draft takes one run date and drafts the edition of
+// the next date; `env` sets DIGEST_API_KEY and the test-only DIGEST_API_BASE as for digest. Standard error carries
+// one line starting draft: <next date>:; the last line of standard output is the draft report.
+export type DraftResult = CommandResult & { report: Record<string, unknown> | undefined };
+
+export function draft(runDate: string, env: Record<string, string>): DraftResult {
+  const result = runBackend(['draft', runDate], env);
+  return { ...result, report: lastJsonObject(result.stdout) };
+}
+
 export type MeasureResult = CommandResult & { report: Record<string, unknown> | undefined };
 
 // With no arguments, exactly the measure command of AC-25; #75 passes --sample-dir <folder>.

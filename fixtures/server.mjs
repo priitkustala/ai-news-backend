@@ -42,6 +42,8 @@
 // three hours earlier. GET /requests also answers details: per logged request its path, user-agent
 // and whether a cookie header came.
 // The page kind slowonce (priitkustala/ai-news#266) answers a NAME's first request as slow and every later one as long.
+// The modes draftfit and draftover (priitkustala/ai-news#302) answer a Daily debrief draft as a JSON text of 3 stories
+// numbered 1 to 3 and 2 ticker lines: draftfit within 400 words a reader sees, draftover with exactly 452.
 // Node 22's built-in modules only.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -106,6 +108,42 @@ const STUB_LINK = [
   'The service published the model and its documentation at https://example.com/x for other forecasters who want to try it.',
   'It also plans a version for snow and hail next winter and will ask local farmers for their feedback on the early forecasts.',
 ].join(' ');
+// The Daily debrief drafts (priitkustala/ai-news#302), every text invented. A word is a run of characters
+// between white space; a reader sees the ticker lines and each title and what_happened. The stories come
+// in the order 2, 1, 3, so that the stored position follows the feed order and not the reply order.
+const DRAFT_FIT = {
+  ticker_lines: [
+    'An invented lab ships a briefing model that runs on one laptop.',
+    'A fictional council tries an AI helper for bus timetables.',
+  ],
+  stories: [
+    {
+      n: 2, title: 'Fictional council tests a timetable assistant', category: 'policy',
+      what_happened: 'An invented city council tried an AI assistant that answers questions about bus timetables in four fictional districts.',
+      why_it_matters: 'Public services may use small assistants that read only published data.',
+      your_move: 'Check which published data your own team could expose to such a helper.',
+    },
+    {
+      n: 1, title: 'Invented lab releases a laptop briefing model', category: 'releases',
+      what_happened: 'An invented research lab released a small open model that condenses long technical reports into short briefings.',
+      why_it_matters: 'Teams without cloud budgets can try report summaries on their own hardware.',
+      your_move: 'Run the evaluation kit on three of your own made-up reports.',
+    },
+    {
+      n: 3, title: 'Made-up study trains a model on spreadsheets', category: 'research',
+      what_happened: 'An invented university group trained a small language model to explain the trends in a table in plain words.',
+      why_it_matters: 'Cheaper training methods widen who can build such tools.',
+      your_move: 'Note the benchmark and compare it with your own table tools.',
+    },
+  ],
+};
+const DRAFT_FILLER = 'The invented trial ran for six made-up weeks in a fictional town and used no real data at all.'.split(' ');
+const visibleWords = (draft) => [...draft.ticker_lines, ...draft.stories.flatMap((s) => [s.title, s.what_happened])]
+  .join(' ').split(/\s+/).filter(Boolean).length;
+// DRAFT_FIT with filler words added to the last story's what_happened until a reader sees exactly 452 words.
+const DRAFT_OVER = structuredClone(DRAFT_FIT);
+DRAFT_OVER.stories[2].what_happened += ' ' + Array.from({ length: 452 - visibleWords(DRAFT_FIT) },
+  (_, i) => DRAFT_FILLER[i % DRAFT_FILLER.length]).join(' ');
 const MODEL_REPLIES = {
   valid: STUB_DIGEST,
   len599: STUB_LEN_599,
@@ -119,6 +157,8 @@ const MODEL_REPLIES = {
   slow: STUB_DIGEST,
   nocontent: null,
   http429: null,
+  draftfit: JSON.stringify(DRAFT_FIT),
+  draftover: JSON.stringify(DRAFT_OVER),
 };
 const MODEL_CALL_KEYS_LIMIT = 200;
 const modelCalls = new Map();
