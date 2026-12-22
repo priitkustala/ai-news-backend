@@ -7,6 +7,7 @@
 # priitkustala/ai-news-backend#98: three scheduled starts a day (04:17, 10:17 and 16:17 UTC), so one dropped start loses no day.
 # priitkustala/ai-news#191: the digest step works until nothing is pending or its 15-minute budget is used, so the job may run 30 minutes.
 # priitkustala/ai-news#222: with the dry run off, the step file source bugs files one bug per failed source on board 1, once while one is open; its secret SOURCE_BUG_TOKEN is set by the owner, reaches that step only, never a file; it is skipped with one line while absent.
+# priitkustala/ai-news#302: with the dry run off, the step draft drafts the next day Daily debrief on the first start of the day, with the key of the digest step; it adds no trigger.
 name: ingest
 
 on:
@@ -67,6 +68,11 @@ jobs:
         env:
           DIGEST_API_KEY: ${{ secrets.DIGEST_API_KEY }}
         run: node dist/cli.js digest
+      - name: draft
+        if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        env:
+          DIGEST_API_KEY: ${{ secrets.DIGEST_API_KEY }}
+        run: node dist/cli.js draft "${RUN_DATE:-$(date -u +%F)}"
       - name: connection check (after)
         run: |
           node --input-type=module -e "import pg from 'pg'; const client = new pg.Client({ connectionString: process.env.DATABASE_URL }); await client.connect(); const result = await client.query('select current_user as role, (select count(*) from public.ingestion_runs)::integer as ingestion_runs, (select count(*) from public.items)::integer as items'); console.log(JSON.stringify(result.rows[0])); await client.end();"

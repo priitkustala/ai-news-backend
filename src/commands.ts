@@ -17,6 +17,7 @@ import { drawSample } from './measure/draw.js';
 import { sampleFolder } from './measure/sample.js';
 import { summariesApply, summariesPending } from './summaries.js';
 import { digest } from './digest/digest.js';
+import { draft } from './draft/draft.js';
 import { fileSourceBugs } from './ingest/source-bugs.js';
 import { failIfSchemaBehind } from './ingest/schema-behind.js';
 
@@ -102,6 +103,19 @@ export const COMMANDS: ReadonlyMap<string, Command<unknown>> = new Map([
     run: async () => {
       // done, skipped (no key) and stopped (the model's interface failed) all exit 0.
       print(await failIfSchemaBehind(() => digest(log)));
+    },
+  })],
+  // priitkustala/ai-news#302 (DDB-2, settlement 267): the Daily debrief draft of the next date; a failed request,
+  // a refused reply or a failed store exits 1, every other outcome 0.
+  ['draft', command({
+    parse: (args) => {
+      if (args.length !== 1) throw new UsageError('draft takes one run date.');
+      return { runDate: parseRunDate(args[0]) };
+    },
+    run: async ({ runDate }) => {
+      const report = await failIfSchemaBehind(() => draft(runDate, log));
+      print(report);
+      if (report.status === 'failed') process.exitCode = 1;
     },
   })],
   ['file-source-bugs', command({
