@@ -407,6 +407,34 @@ function radarnikEditions(ctx: SeedContext): EditionRow[] {
   ];
 }
 
+// debrief-day (priitkustala/ai-news#304, DDB-4): the day of a Daily debrief, dated by the Tallinn date of the seed
+// time. An approved edition for yesterday, a draft for today and a draft for tomorrow, the next date, each with two
+// ticker lines and three stories at positions 1 to 3, position 1 the lead. The draft command of DDB-2 is not relayed
+// to the frontend's scenarios (settlement D-1), so the drafts are seeded in the shape that command writes. Each title
+// starts with the run marker and names its edition; each edition stays far below the 400 words approve_edition allows.
+function debriefDayEditions(ctx: SeedContext): EditionRow[] {
+  const day = (offset: number) => tallinnDay(ctx, offset);
+  const categories: Category[] = ['releases', 'research', 'policy'];
+  const edition = (label: string, offset: number, status: EditionRow['status']): EditionRow => ({
+    edition_date: day(offset),
+    status,
+    ticker_lines: [`${ctx.run} ${label} synthetic ticker line 1`, `${ctx.run} ${label} synthetic ticker line 2`],
+    stories: categories.map((category, index) => ({
+      position: index + 1,
+      title: `${ctx.run} ${label} story ${index + 1}: synthetic ${category} headline`,
+      category,
+      what_happened: `Synthetic account of what happened in ${label} story ${index + 1}.`,
+      why_it_matters: `Synthetic reason why ${label} story ${index + 1} matters.`,
+      your_move: `Synthetic next step after ${label} story ${index + 1}.`,
+      source_name: 'Fixture Debrief Source',
+      original_url: `https://edition.example.test/${ctx.run}/${label}-${index + 1}`,
+      published_on: day(offset - 1),
+      reading_minutes: 2 + index,
+    })),
+  });
+  return [edition('yesterday', -1, 'approved'), edition('today', 0, 'draft'), edition('tomorrow', 1, 'draft')];
+}
+
 const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra> = {
   // Bootstrap row 40g: the base seed only.
   '40g': () => ({}),
@@ -832,6 +860,12 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   'card-text': (ctx) => storedCardText(ctx),
   // priitkustala/ai-news#213 (ED-1): one dated Radarnik edition a day, shown from 07:00 Tallinn time.
   'radarnik-edition': (ctx) => ({ editions: radarnikEditions(ctx) }),
+  // priitkustala/ai-news#304 (DDB-4): yesterday approved, today and tomorrow drafts; the drafts are seeded because
+  // the draft command is not relayed (D-1).
+  'debrief-day': (ctx) => {
+    const editions = debriefDayEditions(ctx);
+    return { editions, manifest: () => ({ editions: editions.map((e) => ({ edition_date: e.edition_date, status: e.status })) }) };
+  },
   // priitkustala/ai-news#299 (SFB-1): sources to switch off on the Feed tab, two of them MIT sources.
   'source-filter': (ctx) => sourceFilter(ctx),
   // priitkustala/ai-news#299 (SFB-1, SF-07): source-filter and a source that was not in its feed.
