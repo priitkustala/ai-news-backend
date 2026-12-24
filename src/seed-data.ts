@@ -435,6 +435,16 @@ function debriefDayEditions(ctx: SeedContext): EditionRow[] {
   return [edition('yesterday', -1, 'approved'), edition('today', 0, 'draft'), edition('tomorrow', 1, 'draft')];
 }
 
+// debrief-noon (priitkustala/ai-news#304, the added scope, Decisions row 2125): the editions of debrief-day with
+// yesterday a draft, no edition today and tomorrow a draft, so a draft past its 12:00 Europe/Tallinn (yesterday) and
+// one before it (tomorrow) stand side by side. The shape, the titles and the ticker lines are those of debrief-day.
+function debriefNoonEditions(ctx: SeedContext): EditionRow[] {
+  const todayDate = tallinnDay(ctx, 0);
+  return debriefDayEditions(ctx)
+    .filter((edition) => edition.edition_date !== todayDate)
+    .map((edition) => ({ ...edition, status: 'draft' }));
+}
+
 const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra> = {
   // Bootstrap row 40g: the base seed only.
   '40g': () => ({}),
@@ -864,6 +874,12 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   // the draft command is not relayed (D-1).
   'debrief-day': (ctx) => {
     const editions = debriefDayEditions(ctx);
+    return { editions, manifest: () => ({ editions: editions.map((e) => ({ edition_date: e.edition_date, status: e.status })) }) };
+  },
+  // priitkustala/ai-news#304, the added scope: yesterday and tomorrow drafts, no edition today; the draft of
+  // yesterday is past its 12:00 Europe/Tallinn and published, the draft of tomorrow is not.
+  'debrief-noon': (ctx) => {
+    const editions = debriefNoonEditions(ctx);
     return { editions, manifest: () => ({ editions: editions.map((e) => ({ edition_date: e.edition_date, status: e.status })) }) };
   },
   // priitkustala/ai-news#299 (SFB-1): sources to switch off on the Feed tab, two of them MIT sources.
