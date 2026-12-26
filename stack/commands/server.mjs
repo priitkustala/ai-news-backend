@@ -5,6 +5,8 @@
 // subcommand is refused. `scan-secrets` is relayed too (priitkustala/ai-news#43, AC-20e):
 // the frontend scenario scans the paired frontend copy, mounted read-only at
 // /workspaces/<copy>, with absolute paths; the scan prints counts and key kinds, never a value.
+// `edition-settings` is relayed too (priitkustala/ai-news#304): the frontend scenarios read
+// and set the settings row of the debrief day through it.
 // It listens only on the compose networks (no host port), runs one
 // command at a time (the scenarios run on one worker, AD-08) and logs the subcommand only.
 import { spawn } from 'node:child_process';
@@ -15,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = path.join(ROOT, 'dist', 'cli.js');
 const PORT = Number(process.env.COMMANDS_PORT ?? 8090);
-const ALLOWED = new Set(['seed', 'ingest', 'sign-in', 'scan-secrets']);
+const ALLOWED = new Set(['seed', 'ingest', 'sign-in', 'scan-secrets', 'edition-settings']);
 const TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_BODY = 64 * 1024;
 let busy = false;

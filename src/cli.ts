@@ -21,6 +21,7 @@ Commands of the job and the local test environment:
   draft <run-date>                  on the first start of the day, draft the next date's Daily debrief from the feed stories of the last 24 hours (DIGEST_API_KEY; none: skipped)
   file-source-bugs <report-file>    file one bug per failed source of an ingest run report in priitkustala/ai-news, once while one is open (SOURCE_BUG_TOKEN; none: skipped)
   seed <fixture-set> <run-marker>   reset the local database to the base seed plus a fixture set
+  edition-settings [options]        print the settings row of the debrief day as one JSON line; --publish HH:MM, --draft HH:MM, --zone <zone>, --word-limit <n> or --reset change it first
   sign-in <persona>                 development sign-in of a seeded persona (${PERSONAS.join(', ')}); prints its access token
   scan-secrets <path>...            scan a repository, a folder or a file for this stack's seeded secrets
                                     (counts and pattern names only) and the key kinds a built client carries
