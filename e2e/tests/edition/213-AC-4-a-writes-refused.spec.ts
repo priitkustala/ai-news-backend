@@ -14,16 +14,13 @@
 // and the insert, the update and the delete of a story each change one row; a read after shows the
 // editions unchanged in count and content, and exactly those three changes in edition_stories for the
 // owner and in edition_published for the owner and the guest.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): every date, hour, zone and limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { editionSettings, zoneDay } from '../../support/edition-settings';
 import { expectRows, isAuthorizationRefusal, readRelation, signIn, writeRelation, type Row, type WriteResult } from '../../support/data';
-
-// The Tallinn date offset by whole days from today's, computed as the seed computes it.
-function tallinnDay(offset: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date());
-  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
-}
 
 const RELATIONS = ['edition_published', 'editions', 'edition_stories'];
 
@@ -85,8 +82,9 @@ test(
     // Given: the seed radarnik-edition, marked with this run, and the owner's session
     const run = runMarker();
     seed('radarnik-edition', run);
+    const settings = editionSettings();
     const owner = signIn('owner');
-    const yesterday = tallinnDay(-1);
+    const yesterday = zoneDay(settings, -1);
     const guestPublished: Row[] = [];
 
     for (const [who, token] of [['the guest', undefined], ['the owner', owner]] as const) {

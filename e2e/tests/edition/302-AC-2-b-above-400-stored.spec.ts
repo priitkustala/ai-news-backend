@@ -1,14 +1,18 @@
 // 302-AC-2b (@surface-job, project api): priitkustala/ai-news#302 (DDB-2), criterion 2.
-// The approved settlement 267 of 2026-12-21: a reply above the 400 words a reader sees is stored as it is, as a
-// draft, with no trimming; the owner shortens it before the approval (DDB-1 refuses the approval above 400).
+// The approved settlement 267 of 2026-12-21: a reply above the word limit of the settings (word_limit) a reader
+// sees is stored as it is, as a draft, with no trimming; the owner shortens it before the approval (DDB-1 refuses
+// the approval above the word limit).
 // Given the seed radarnik-edition, the base feed stories moved by the job role into the last 24 hours, a run date
 // ten days ahead whose cloud run the job role records as completed just now, and the stand-in model in mode
 // draftover (a reply of exactly 452 words a reader sees), when the job runs draft for that run date, then it
 // exits 0 and the owner reads the draft of the next date with its ticker lines, titles and what_happened at
 // 452 words.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): the word limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { requireEnv, runMarker } from '../../support/env';
 import { draft, seed } from '../../support/job';
+import { editionSettings } from '../../support/edition-settings';
 import { jobSql } from '../../support/job-sql';
 import { expectRows, readRelation, signIn } from '../../support/data';
 
@@ -56,7 +60,7 @@ function words(text: string): number {
 }
 
 test(
-  '302-AC-2b: a draft above 400 words is stored as it is, as a draft',
+  '302-AC-2b: a draft above the word limit is stored as it is, as a draft',
   { tag: ['@journey-edition', '@surface-job', '@story-302'] },
   async ({ request }) => {
     // The seed, the sign-in and the draft run as commands and take tens of seconds on the local stack
@@ -64,6 +68,7 @@ test(
     // Given: the seed radarnik-edition, the feed stories of the last day, a run date ten days ahead and its completed cloud run
     const run = runMarker();
     seed('radarnik-edition', run);
+    const limit = editionSettings().word_limit;
     const owner = signIn('owner');
     const fixtures = new URL(requireEnv('E2E_FIXTURE_FEED_URL', 'a canned feed on the fixture feed server')).origin;
     const runDate = utcDay(10);
@@ -84,6 +89,9 @@ test(
     );
     expect(stories.length, 'the draft holds the three stories of the reply').toBe(3);
     const seen = [...(editions[0].ticker_lines as string[]), ...stories.flatMap((row) => [String(row.title), String(row.what_happened)])];
-    expect(words(seen.join(' ')), 'a reader sees the 452 words of the reply, not trimmed').toBe(452);
+    // the words a reader sees in the reply of the stand-in model in mode draftover (synthetic fixture data)
+    const replyWords = 452;
+    expect(replyWords, `prerequisite: the reply of the stand-in model is above the word limit, ${limit} words`).toBeGreaterThan(limit);
+    expect(words(seen.join(' ')), `a reader sees the ${replyWords} words of the reply, not trimmed`).toBe(replyWords);
   },
 );

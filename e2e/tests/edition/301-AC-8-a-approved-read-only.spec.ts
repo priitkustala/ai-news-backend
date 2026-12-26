@@ -5,21 +5,18 @@
 // Changed by priitkustala/ai-news#304 added scope, Decisions row 2125, point 3: the owner changes the
 // debrief of any date, an approved edition included, so each write of the owner to an approved edition
 // now succeeds and the edition stays approved.
-// Given the seed radarnik-edition and a complete draft the job role adds for ten days ahead (the Tallinn
-// date), which the owner approves, when the owner updates a story, inserts a story, deletes that story and
+// Given the seed radarnik-edition and a complete draft the job role adds for ten days ahead (the date in
+// the settings zone), which the owner approves, when the owner updates a story, inserts a story, deletes that story and
 // updates ticker_lines through the REST interface, then each write changes one row, the owner reads the
 // change back after each, and the edition stays approved.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): every date, hour, zone and limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { editionSettings, zoneDay } from '../../support/edition-settings';
 import { jobSql } from '../../support/job-sql';
 import { expectRows, readRelation, signIn, titleOf, writeRelation, type Row, type WriteResult } from '../../support/data';
-
-// The Tallinn date offset by whole days from today's, computed as the seed computes it.
-function tallinnDay(offset: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date());
-  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
-}
 
 // A complete draft added as the job role: one ticker line and stories at positions 1 and 2.
 async function jobDraft(run: string, date: string): Promise<string> {
@@ -57,8 +54,9 @@ test(
     // Given: the seed radarnik-edition, marked with this run, and a draft the job role adds, approved by the owner
     const run = runMarker();
     seed('radarnik-edition', run);
+    const settings = editionSettings();
     const owner = signIn('owner');
-    const date = tallinnDay(10);
+    const date = zoneDay(settings, 10);
     const id = await jobDraft(run, date);
     const approve = await writeRelation(request, 'rpc/approve_edition', 'POST', { edition_id: id }, owner);
     expect([200, 204], `the owner approves the draft (got ${approve.status}: ${approve.body.slice(0, 200)})`).toContain(approve.status);

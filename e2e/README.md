@@ -26,6 +26,8 @@ A story's own instance). `<icompose>` stands for, from `<folder>` on the host,
 | Seed synthetic data (instance) | box of `<folder>`: `node dist/cli.js seed <fixture-set> <run-marker>` | |
 | Development-only sign-in (instance) | box of `<folder>`: `node dist/cli.js sign-in owner` (or `second-user`) | |
 
+Every seed sets the run clock of the debrief settings (`node dist/cli.js edition-settings` prints the row; priitkustala/ai-news#304), so the scenarios run at any hour.
+
 ## Variables the scenarios read
 
 `node dist/cli.js keys` (run once in the backend box, from the repository root) writes them into
@@ -74,6 +76,7 @@ npx playwright test                           # full suite
 | access | `@journey-access` | Every read and write of the exposed schema needs the owner's sign-in; no secret leaves its store. Rows here: AC-20a, AC-20b, AC-20c, AC-20d. |
 | bookmark | `@journey-bookmark` | The owner bookmarks and unbookmarks items and hears the status change. Rows here: AC-15c, AC-15d. |
 | bootstrap | `@journey-bootstrap` | The local environment starts with seeded synthetic data (the #40 bootstrap checks). Rows here: 40a, 40b, 40c, 40d, 40e, 40g. |
+| edition | `@journey-edition` | The dated Daily debrief editions: what a guest and the owner read, who writes and approves, the job's draft, and the settings row of the debrief day the scenarios read their dates, hours and word limit from (`support/edition-settings.ts`). Rows here: 213-AC-1a to 213-AC-5a, 301-AC-8a, 301-DD-03a, 301-DD-08a, 301-DD-08b, 301-DD-09a, 301-DD-10a, 301-DD-10b, 301-DD-11a, 301-DD-12a, 301-DD-12b, 301-DD-20a, 302-AC-2a, 302-AC-2b, 302-DD-01a, 302-DD-02a, 302-DD-04a, 302-DD-04b, 304-AS-1a, 304-AS-3a, 304-CFG-0. |
 | filter-category | `@journey-filter-category` | The owner reads the category list with counts and narrows the feed to one category. Rows here: AC-06. |
 | ingest | `@journey-ingest` | A daily ingestion run collects, processes, stores and retains items through the job command. Rows here: AC-01a, AC-01b, AC-01c, AC-02a, AC-02b, AC-03c, AC-03d, AC-03e, AC-04, AC-05, AC-07a, AC-07b, AC-22a, AC-22b, AC-22c, AC-26c, AC-27a, AC-27c, AC-28c, AC-28d. |
 | measure | `@journey-measure` | The feed-quality measurement script runs on the frozen validation sample, or with `--sample-dir` on a sample folder no repository tracks, and reports each metric; `draw-sample` draws such a folder with its labelling table (#75: every row writes only into a fresh folder under the system's temporary folder, on synthetic feeds of the fixture feed server). Rows here: AC-25, AC-2a, AC-2b, AC-2c, AC-2d, AC-2e, AC-3a, AC-3b, AC-4a. |

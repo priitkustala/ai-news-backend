@@ -1,20 +1,17 @@
 // 304-AS-3a (@surface-api, project api): priitkustala/ai-news#304 (DDB-4), the section Added scope, point 3
 // (workspace Decisions row 2125): the owner changes the debrief of any date, a past date and a published
 // edition included, and readers read the change from then on.
-// Given the seed radarnik-edition (yesterday's edition approved and published, the Tallinn date) and the
+// Given the seed radarnik-edition (yesterday's edition approved and published, the date in the settings zone) and the
 // owner's session, when the owner updates the title of story 1 and the ticker_lines of yesterday's edition
 // through the REST interface, then each write changes one row, the guest reads both changes in
 // edition_published, and the owner reads the edition still approved.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): every date, hour, zone and limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { editionSettings, zoneDay } from '../../support/edition-settings';
 import { expectRows, readRelation, signIn, titleOf, writeRelation, type WriteResult } from '../../support/data';
-
-// The Tallinn date offset by whole days from today's, computed as the seed computes it.
-function tallinnDay(offset: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date());
-  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
-}
 
 // A write that changed exactly one row: 200 with that row in the answer.
 function expectOneRow(result: WriteResult, why: string): void {
@@ -31,8 +28,9 @@ test(
     // Given: the seed radarnik-edition, marked with this run, and the owner's session
     const run = runMarker();
     seed('radarnik-edition', run);
+    const settings = editionSettings();
     const owner = signIn('owner');
-    const yesterday = tallinnDay(-1);
+    const yesterday = zoneDay(settings, -1);
     const editions = expectRows(await readRelation(request, 'editions', owner, `edition_date=eq.${yesterday}`), 'the owner reads yesterday\'s edition');
     expect(editions.map((row) => row.status), 'the owner reads yesterday\'s edition as approved').toEqual(['approved']);
     const id = String(editions[0].id);

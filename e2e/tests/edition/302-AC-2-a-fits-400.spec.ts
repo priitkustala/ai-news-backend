@@ -1,13 +1,16 @@
 // 302-AC-2a (@surface-job, project api): priitkustala/ai-news#302 (DDB-2), criterion 2.
-// The approved settlement 267 of 2026-12-21: the draft asks the model for all of it within the 400 words a reader
-// sees (the ticker lines plus each title and what_happened; a word is a run of characters between white space).
+// The approved settlement 267 of 2026-12-21: the draft asks the model for all of it within the word limit of the
+// settings (word_limit) a reader sees (the ticker lines plus each title and what_happened; a word is a run of characters between white space).
 // Given the seed radarnik-edition, the base feed stories moved by the job role into the last 24 hours, a run date
 // ten days ahead whose cloud run the job role records as completed just now, and the stand-in model in mode
 // draftfit, when the job runs draft for that run date, then the owner reads the draft of the next date and its
-// ticker lines, titles and what_happened count 400 words or fewer.
+// ticker lines, titles and what_happened count the word limit or fewer.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): the word limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { requireEnv, runMarker } from '../../support/env';
 import { draft, seed } from '../../support/job';
+import { editionSettings } from '../../support/edition-settings';
 import { jobSql } from '../../support/job-sql';
 import { expectRows, readRelation, signIn } from '../../support/data';
 
@@ -55,7 +58,7 @@ function words(text: string): number {
 }
 
 test(
-  '302-AC-2a: the drafted ticker lines, titles and what_happened count 400 words or fewer',
+  '302-AC-2a: the drafted ticker lines, titles and what_happened count the word limit or fewer',
   { tag: ['@journey-edition', '@surface-job', '@story-302'] },
   async ({ request }) => {
     // The seed, the sign-in and the draft run as commands and take tens of seconds on the local stack
@@ -63,6 +66,7 @@ test(
     // Given: the seed radarnik-edition, the feed stories of the last day, a run date ten days ahead and its completed cloud run
     const run = runMarker();
     seed('radarnik-edition', run);
+    const limit = editionSettings().word_limit;
     const owner = signIn('owner');
     const fixtures = new URL(requireEnv('E2E_FIXTURE_FEED_URL', 'a canned feed on the fixture feed server')).origin;
     const runDate = utcDay(10);
@@ -73,7 +77,7 @@ test(
     // When: the job runs draft for the run date
     const result = draft(runDate, { DIGEST_API_BASE: `${fixtures}/model/draftfit/${run}`, DIGEST_API_KEY: 'stub-key' });
 
-    // Then: the owner reads the draft of the next date, and what a reader sees counts 400 words or fewer
+    // Then: the owner reads the draft of the next date, and what a reader sees counts the word limit or fewer
     expect(result.exitCode, `draft exits 0 (stderr: ${result.stderr.trim()})`).toBe(0);
     const editions = expectRows(await readRelation(request, 'editions', owner, `edition_date=eq.${next}`), 'the owner reads the next date');
     expect(editions.map((row) => row.status), 'one edition of the next date, a draft').toEqual(['draft']);
@@ -85,6 +89,6 @@ test(
     const seen = [...(editions[0].ticker_lines as string[]), ...stories.flatMap((row) => [String(row.title), String(row.what_happened)])];
     const total = words(seen.join(' '));
     expect(total, 'the draft has words a reader sees').toBeGreaterThan(0);
-    expect(total, `a reader sees 400 words or fewer (got ${total})`).toBeLessThanOrEqual(400);
+    expect(total, `a reader sees the word limit, ${limit} words, or fewer (got ${total})`).toBeLessThanOrEqual(limit);
   },
 );
