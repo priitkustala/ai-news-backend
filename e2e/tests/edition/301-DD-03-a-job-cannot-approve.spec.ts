@@ -1,20 +1,17 @@
 // 301-DD-03a (@surface-api, project api): priitkustala/ai-news#301 (DDB-1), criterion DD-03.
 // The approved settlement 261 of 2026-12-21: the edition store has two writers, the signed-in owner and
 // the job role; the job adds draft editions and their stories and nothing else, so it cannot approve.
-// Given the seed radarnik-edition and a draft the job role adds for ten days ahead (the Tallinn date),
+// Given the seed radarnik-edition and a draft the job role adds for ten days ahead (the date in the settings zone),
 // when the job role sets the draft's status to approved, then the database refuses the change and the
 // owner reads the edition with status draft.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): every date, hour, zone and limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { editionSettings, zoneDay } from '../../support/edition-settings';
 import { jobSql } from '../../support/job-sql';
 import { expectRows, readRelation, signIn } from '../../support/data';
-
-// The Tallinn date offset by whole days from today's, computed as the seed computes it.
-function tallinnDay(offset: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date());
-  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
-}
 
 // A complete draft added as the job role: one ticker line and a lead story; returns the edition id.
 async function jobDraft(run: string, date: string): Promise<string> {
@@ -45,8 +42,9 @@ test(
     // Given: the seed radarnik-edition, marked with this run, and a draft the job role adds
     const run = runMarker();
     seed('radarnik-edition', run);
+    const settings = editionSettings();
     const owner = signIn('owner');
-    const id = await jobDraft(run, tallinnDay(10));
+    const id = await jobDraft(run, zoneDay(settings, 10));
     const before = expectRows(await readRelation(request, 'editions', owner, `id=eq.${id}`), 'the owner reads the draft');
     expect(before.map((row) => row.status), 'the owner reads the job\'s draft with status draft').toEqual(['draft']);
 
