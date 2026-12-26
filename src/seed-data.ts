@@ -90,7 +90,10 @@ export type FixtureSet = {
   reddit_credentials_withheld?: boolean;
 };
 
-export type SeedContext = { run: string; fixtures: string; now: Date };
+// timeZone: the zone of the settings row of the debrief day after the seed set the run clock
+// (src/edition-settings.ts, setRunClock); absent only where no edition is dated (the base seed of migrate), and
+// the dating of an edition refuses a context without it.
+export type SeedContext = { run: string; fixtures: string; now: Date; timeZone?: string };
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
@@ -370,18 +373,41 @@ function markedItems(ctx: SeedContext, set: FixtureSet, suffixes: string[], cate
     item(src(set, 'openai-news'), `${ctx.run}${suffix}`, `${ctx.run}${suffix} synthetic headline`, category, ago(ctx, (index + 1) * HOUR)));
 }
 
-// The Tallinn date of the seed time moved by `offset` days; an edition is dated by it (priitkustala/ai-news#213).
-function tallinnDay(ctx: SeedContext, offset: number): string {
-  const tallinn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(ctx.now);
-  return isoDate(new Date(Date.parse(`${tallinn}T00:00:00Z`) + offset * DAY));
+// The date of the seed time in time_zone of the settings row (the run clock), moved by `offset` days; an edition is
+// dated by it (priitkustala/ai-news#213; priitkustala/ai-news#304, Decisions row 2321).
+function editionDay(ctx: SeedContext, offset: number): string {
+  if (ctx.timeZone === undefined) throw new Error('The seed dates an edition only in the zone of the run clock; this seed context has none.');
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: ctx.timeZone }).format(ctx.now);
+  return isoDate(new Date(Date.parse(`${day}T00:00:00Z`) + offset * DAY));
 }
 
-// radarnik-edition (priitkustala/ai-news#213): dated by the Tallinn date of the seed time. An approved edition for
+// The run clock (priitkustala/ai-news#304, the added scope of 2026-12-25, Decisions row 2321): every seed puts the
+// local time of the seed instant this many hours after publish_time of the settings row, so a scenario finds the
+// edition of yesterday out, the take-back of today closed and the draft hour of today still ahead, at any hour of
+// the real day.
+export const SEED_HOUR_OFFSET = 1;
+// The fixed-offset zones of the zone database run from Etc/GMT+12 (12 hours west) to Etc/GMT-14 (14 hours east).
+const ETC_WEST_MOST = -12;
+const ETC_EAST_MOST = 14;
+
+// The zone of the run clock: N hours east of UTC with N the publish hour plus the seed hour offset minus the UTC hour
+// of now, brought into the range of the Etc zones by whole days; the zone database writes N hours east as Etc/GMT-N.
+export function runClockZone(publishTime: string, now: Date): string {
+  if (!/^([01][0-9]|2[0-3]):/.test(publishTime)) throw new Error(`runClockZone: the publish time ${JSON.stringify(publishTime)} is not HH:MM.`);
+  const publishHour = Number(publishTime.slice(0, 2));
+  let east = publishHour + SEED_HOUR_OFFSET - now.getUTCHours();
+  while (east > ETC_EAST_MOST) east -= 24;
+  while (east < ETC_WEST_MOST) east += 24;
+  if (east === 0) return 'Etc/GMT';
+  return `Etc/GMT${east > 0 ? '-' : '+'}${Math.abs(east)}`;
+}
+
+// radarnik-edition (priitkustala/ai-news#213): dated by the date of the seed time in the run clock zone. An approved edition for
 // yesterday with two ticker lines and six stories, one per category and a second research story; an approved edition
-// for tomorrow with three stories, whose publish time (07:00 Europe/Tallinn) has not passed; a draft edition for the
+// for tomorrow with three stories, whose publish time (publish_time of the settings row) has not passed; a draft edition for the
 // day before yesterday with two stories. Each title starts with the run marker and names its edition.
 function radarnikEditions(ctx: SeedContext): EditionRow[] {
-  const day = (offset: number) => tallinnDay(ctx, offset);
+  const day = (offset: number) => editionDay(ctx, offset);
   const edition = (label: string, offset: number, status: EditionRow['status'], categories: Category[], tickerLines: string[]): EditionRow => ({
     edition_date: day(offset),
     status,
@@ -407,13 +433,13 @@ function radarnikEditions(ctx: SeedContext): EditionRow[] {
   ];
 }
 
-// debrief-day (priitkustala/ai-news#304, DDB-4): the day of a Daily debrief, dated by the Tallinn date of the seed
+// debrief-day (priitkustala/ai-news#304, DDB-4): the day of a Daily debrief, dated by the date in the run clock zone of the seed
 // time. An approved edition for yesterday, a draft for today and a draft for tomorrow, the next date, each with two
 // ticker lines and three stories at positions 1 to 3, position 1 the lead. The draft command of DDB-2 is not relayed
 // to the frontend's scenarios (settlement D-1), so the drafts are seeded in the shape that command writes. Each title
-// starts with the run marker and names its edition; each edition stays far below the 400 words approve_edition allows.
+// starts with the run marker and names its edition; each edition stays far below word_limit, which approve_edition reads.
 function debriefDayEditions(ctx: SeedContext): EditionRow[] {
-  const day = (offset: number) => tallinnDay(ctx, offset);
+  const day = (offset: number) => editionDay(ctx, offset);
   const categories: Category[] = ['releases', 'research', 'policy'];
   const edition = (label: string, offset: number, status: EditionRow['status']): EditionRow => ({
     edition_date: day(offset),
@@ -436,10 +462,10 @@ function debriefDayEditions(ctx: SeedContext): EditionRow[] {
 }
 
 // debrief-noon (priitkustala/ai-news#304, the added scope, Decisions row 2125): the editions of debrief-day with
-// yesterday a draft, no edition today and tomorrow a draft, so a draft past its 12:00 Europe/Tallinn (yesterday) and
+// yesterday a draft, no edition today and tomorrow a draft, so a draft past its draft_time (yesterday) and
 // one before it (tomorrow) stand side by side. The shape, the titles and the ticker lines are those of debrief-day.
 function debriefNoonEditions(ctx: SeedContext): EditionRow[] {
-  const todayDate = tallinnDay(ctx, 0);
+  const todayDate = editionDay(ctx, 0);
   return debriefDayEditions(ctx)
     .filter((edition) => edition.edition_date !== todayDate)
     .map((edition) => ({ ...edition, status: 'draft' }));
@@ -868,7 +894,7 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
   }),
   // priitkustala/ai-news#210 (CARD-1): the two card shapes the owner saw, and a story without a digest.
   'card-text': (ctx) => storedCardText(ctx),
-  // priitkustala/ai-news#213 (ED-1): one dated Radarnik edition a day, shown from 07:00 Tallinn time.
+  // priitkustala/ai-news#213 (ED-1): one dated Radarnik edition a day, shown from publish_time of the settings row.
   'radarnik-edition': (ctx) => ({ editions: radarnikEditions(ctx) }),
   // priitkustala/ai-news#304 (DDB-4): yesterday approved, today and tomorrow drafts; the drafts are seeded because
   // the draft command is not relayed (D-1).
@@ -877,7 +903,7 @@ const FIXTURE_SETS: Record<string, (ctx: SeedContext, set: FixtureSet) => Extra>
     return { editions, manifest: () => ({ editions: editions.map((e) => ({ edition_date: e.edition_date, status: e.status })) }) };
   },
   // priitkustala/ai-news#304, the added scope: yesterday and tomorrow drafts, no edition today; the draft of
-  // yesterday is past its 12:00 Europe/Tallinn and published, the draft of tomorrow is not.
+  // yesterday is past its draft_time and published, the draft of tomorrow is not.
   'debrief-noon': (ctx) => {
     const editions = debriefNoonEditions(ctx);
     return { editions, manifest: () => ({ editions: editions.map((e) => ({ edition_date: e.edition_date, status: e.status })) }) };
@@ -953,7 +979,7 @@ function sourceFilterStories(set: FixtureSet, items: ItemRow[]) {
 // names them, and stories titled `<run>-sf-<key>`, published 10 to 80 minutes ago. Research stories come from
 // the two MIT sources only (the base seed holds none); OpenAI News and TechCrunch AI get a story each in another
 // category; `bookmark_id` names the story of MIT News AI topic the bookmark scenario bookmarks. An approved edition
-// of yesterday (Tallinn date) holds a story of MIT News AI topic and one of OpenAI News.
+// of yesterday (the date in the run clock zone) holds a story of MIT News AI topic and one of OpenAI News.
 function sourceFilter(ctx: SeedContext): Extra & Required<Pick<Extra, 'sources' | 'items' | 'manifest'>> {
   const mitNews = source('mit-news-ai', 'MIT News AI topic', fixtureFeed(ctx, 'ok.xml'));
   const mitReview = source('mit-technology-review-ai', 'MIT Technology Review AI', fixtureFeed(ctx, 'ok.xml'));
@@ -969,7 +995,7 @@ function sourceFilter(ctx: SeedContext): Extra & Required<Pick<Extra, 'sources' 
   ];
   const editionStories: [string, Category][] = [[mitNews.name, 'research'], ['OpenAI News', 'releases']];
   const edition: EditionRow = {
-    edition_date: tallinnDay(ctx, -1),
+    edition_date: editionDay(ctx, -1),
     status: 'approved',
     ticker_lines: [`${ctx.run} synthetic source-filter ticker line`],
     stories: editionStories.map(([sourceName, category], index) => ({
@@ -981,7 +1007,7 @@ function sourceFilter(ctx: SeedContext): Extra & Required<Pick<Extra, 'sources' 
       your_move: `Synthetic next step after source-filter edition story ${index + 1}.`,
       source_name: sourceName,
       original_url: `https://edition.example.test/${ctx.run}/source-filter-${index + 1}`,
-      published_on: tallinnDay(ctx, -1),
+      published_on: editionDay(ctx, -1),
       reading_minutes: 2,
     })),
   };
