@@ -7,6 +7,7 @@ import { UsageError } from './env.js';
 import { generateKeys } from './keys.js';
 import { applyMigrations, checkMigration, migrate } from './migrate.js';
 import { seed } from './seed.js';
+import { editionSettings, parseSettingsFlags } from './edition-settings.js';
 import { seedSources } from './seed-sources.js';
 import { isPersona, PERSONAS, signIn } from './auth.js';
 import { ingest, isRunner, parseRunDate, RUNNERS, type Runner } from './ingest/ingest.js';
@@ -134,6 +135,14 @@ export const COMMANDS: ReadonlyMap<string, Command<unknown>> = new Map([
     },
     run: async ({ fixtureSet, runMarker }) => {
       print(await seed(fixtureSet, runMarker));
+    },
+  })],
+  // priitkustala/ai-news#304 (the added scope of 2026-12-25, Decisions rows 2321 and 2345): the settings row of the
+  // debrief day, printed as one JSON object on the last line, changed first by a flag.
+  ['edition-settings', command({
+    parse: (args) => parseSettingsFlags(args),
+    run: async (change) => {
+      print(await editionSettings(change));
     },
   })],
   ['seed-sources', command({

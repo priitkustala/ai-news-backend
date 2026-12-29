@@ -9,6 +9,7 @@ import { inTransaction, withClient, type Client } from './db.js';
 import { fixtureSet, fixtureSetNames, type FixtureSet } from './seed-data.js';
 import { latestRunId, storeOtherShare } from './ingest/other-share.js';
 import { readSourceRecord } from './sources/record.js';
+import { setRunClock } from './edition-settings.js';
 
 const RUN_MARKER = /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
 
@@ -77,7 +78,13 @@ export async function seed(name: string, run: string): Promise<Record<string, un
   }
   if (!RUN_MARKER.test(run)) throw new UsageError(`The run marker ${JSON.stringify(run)} must be letters, digits and hyphens.`);
   const now = new Date();
-  const set = fixtureSet(name, { run, fixtures: requireEnv('FIXTURE_FEED_BASE_URL'), now });
-  await withClient('MIGRATION_DATABASE_URL', (client) => loadSet(client, set, now));
-  return set.manifest;
+  const fixtures = requireEnv('FIXTURE_FEED_BASE_URL');
+  // Every seed sets the run clock of the debrief settings (priitkustala/ai-news#304), and the set dates its editions
+  // in the zone it chose, so the scenarios run at any hour.
+  return withClient('MIGRATION_DATABASE_URL', async (client) => {
+    const timeZone = await setRunClock(client, now);
+    const set = fixtureSet(name, { run, fixtures, now, timeZone });
+    await loadSet(client, set, now);
+    return set.manifest;
+  });
 }
