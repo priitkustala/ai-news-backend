@@ -65,10 +65,15 @@ export async function readSettings(client: Client): Promise<EditionSettings> {
   return oneRow((await client.query<EditionSettings>(`select ${ROW} from app_private.debrief_settings`)).rows);
 }
 
+// Every column of the row back to its default: the four printed ones and the parameters of the draft of
+// db/migrations/0028_draft_settings.sql, which this command does not print (the four keys are the frontend's contract).
 async function resetSettings(client: Client): Promise<EditionSettings> {
   const result = await client.query<EditionSettings>(
     `update app_private.debrief_settings
-        set publish_time = default, draft_time = default, time_zone = default, word_limit = default
+        set publish_time = default, draft_time = default, time_zone = default, word_limit = default,
+            first_start_minutes = default, draft_max_stories = default, completion_token_limit = default,
+            ticker_lines_min = default, ticker_lines_max = default, feed_lookback_hours = default,
+            reading_words_per_minute = default
       returning ${ROW}`,
   );
   return oneRow(result.rows);
@@ -94,7 +99,7 @@ export async function editionSettings(change: SettingsChange): Promise<EditionSe
   });
 }
 
-// The run clock of every seed: the defaults of every field but the zone, and the fixed-offset zone in which the
+// The run clock of every seed: the defaults of every column but the zone (the parameters of the draft included), and the fixed-offset zone in which the
 // seed instant is the seed hour offset after the publish hour (runClockZone). Returns the zone the seed dates
 // its editions in.
 export async function setRunClock(client: Client, now: Date): Promise<string> {

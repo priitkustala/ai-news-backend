@@ -1,11 +1,17 @@
 // The Daily debrief draft's pure rules (priitkustala/ai-news#302, DDB-2; the approved settlement 267 of
 // 2026-12-21): the one decoder of the model reply refuses a reply that is not the asked JSON and names the
 // field; the word rule of DDB-1 (a word is a run of characters between white space); the reading minutes
-// (the words over 200 rounded up, at least 1); the next date of a run date. Runs on the built module after
-// npm run build; synthetic texts only, no request.
+// (the words over the reading rate rounded up, at least 1); the next date of a run date. The ticker range and the
+// reading rate are parameters of the settings row (priitkustala/ai-news#304, cfg round 2); the test gives made-up
+// ones and computes its expectations from them. Runs on the built module after npm run build; synthetic texts only,
+// no request.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as r from '../dist/draft/reply.js';
+
+// A made-up ticker range and reading rate of the settings row (synthetic test data).
+const RANGE = { ticker_lines_min: 1, ticker_lines_max: 2 };
+const RATE = 7;
 
 const story = (n) => ({
   n,
@@ -16,17 +22,17 @@ const story = (n) => ({
   your_move: 'A synthetic next step.',
 });
 const good = () => ({ ticker_lines: ['A synthetic ticker line.'], stories: [story(1), story(2)] });
-const refuses = (value, sent, pattern) => assert.throws(() => r.decodeReply(JSON.stringify(value), sent), pattern);
+const refuses = (value, sent, pattern) => assert.throws(() => r.decodeReply(JSON.stringify(value), sent, RANGE), pattern);
 
 test('the decoder accepts a good reply and returns its ticker lines and stories', () => {
-  const reply = r.decodeReply(JSON.stringify(good()), 3);
+  const reply = r.decodeReply(JSON.stringify(good()), 3, RANGE);
   assert.deepEqual(reply.ticker_lines, ['A synthetic ticker line.']);
   assert.deepEqual(reply.stories.map((s) => s.n), [1, 2]);
   assert.equal(reply.stories[0].title, 'Synthetic headline 1');
 });
 
 test('the decoder refuses a text that is not JSON', () => {
-  assert.throws(() => r.decodeReply('Here is your draft: {', 3), /JSON/);
+  assert.throws(() => r.decodeReply('Here is your draft: {', 3, RANGE), /JSON/);
 });
 
 test('the decoder refuses a reply with a missing field and names it', () => {
@@ -56,13 +62,14 @@ test('the decoder refuses an n out of range and an n twice', () => {
   refuses(twice, 3, /\bn\b/);
 });
 
-test('the decoder refuses 0 and 4 ticker lines', () => {
-  const none = good();
-  none.ticker_lines = [];
-  refuses(none, 3, /ticker_lines/);
-  const four = good();
-  four.ticker_lines = ['One.', 'Two.', 'Three.', 'Four.'];
-  refuses(four, 3, /ticker_lines/);
+test('the decoder refuses fewer ticker lines than ticker_lines_min and more than ticker_lines_max', () => {
+  const lines = (count) => Array.from({ length: count }, (_, index) => `Line ${index + 1}.`);
+  const fewer = good();
+  fewer.ticker_lines = lines(RANGE.ticker_lines_min - 1);
+  refuses(fewer, 3, /ticker_lines/);
+  const more = good();
+  more.ticker_lines = lines(RANGE.ticker_lines_max + 1);
+  refuses(more, 3, /ticker_lines/);
 });
 
 test('the decoder refuses a reply without a story', () => {
@@ -86,10 +93,10 @@ test('the word count follows the word rule: a run of characters between white sp
   assert.equal(r.wordCount('state-of-the-art, AI.'), 2);
 });
 
-test('the reading minutes are the words over 200 rounded up, at least 1', () => {
-  assert.equal(r.readingMinutes('word'), 1);
-  assert.equal(r.readingMinutes(Array.from({ length: 200 }, () => 'word').join(' ')), 1);
-  assert.equal(r.readingMinutes(Array.from({ length: 201 }, () => 'word').join(' ')), 2);
+test('the reading minutes are the words over the reading rate rounded up, at least 1', () => {
+  assert.equal(r.readingMinutes('word', RATE), 1);
+  assert.equal(r.readingMinutes(Array.from({ length: RATE }, () => 'word').join(' '), RATE), 1);
+  assert.equal(r.readingMinutes(Array.from({ length: RATE + 1 }, () => 'word').join(' '), RATE), 2);
 });
 
 test('the next date of a run date, over a month end and a year end', () => {

@@ -2,11 +2,14 @@
 // 2026-12-21): the one decoder of the model reply, read once at the boundary, which refuses the whole reply with
 // an error naming the field (no default for a required field); the word rule of DDB-1 (a word is a run of
 // characters between white space) and the words a reader sees (the ticker lines plus each title and
-// what_happened); the reading minutes of a story; the next date of a run date.
+// what_happened); the reading minutes of a story; the next date of a run date. The range of ticker lines and the
+// reading rate are parameters of the settings row (priitkustala/ai-news#304, cfg round 2; Decisions row 2321;
+// db/migrations/0028_draft_settings.sql), given by the caller.
 
 export const CATEGORIES = ['releases', 'research', 'policy', 'business', 'other'] as const;
 export type Category = (typeof CATEGORIES)[number];
-export const MAX_TICKER_LINES = 3;
+// ticker_lines_min and ticker_lines_max of the settings row.
+export type TickerRange = { ticker_lines_min: number; ticker_lines_max: number };
 
 export type DraftStory = {
   n: number;
@@ -49,10 +52,10 @@ function decodeStory(value: unknown, field: string, sent: number, seen: Set<numb
   };
 }
 
-// The model's reply text read once: a JSON object with 1 to 3 ticker_lines and at least one story among the
+// The model's reply text read once: a JSON object with ticker_lines_min to ticker_lines_max ticker_lines and at least one story among the
 // sent numbers 1 to sent, its texts returned trimmed. Anything else throws an error naming the field; nothing is
 // defaulted.
-export function decodeReply(content: string, sent: number): DraftReply {
+export function decodeReply(content: string, sent: number, range: TickerRange): DraftReply {
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
@@ -61,8 +64,8 @@ export function decodeReply(content: string, sent: number): DraftReply {
   }
   if (!isObject(parsed)) throw new Error('the reply is not a JSON object');
   const ticker = parsed.ticker_lines;
-  if (!Array.isArray(ticker) || ticker.length < 1 || ticker.length > MAX_TICKER_LINES) {
-    throw new Error(`the reply's ticker_lines must hold 1 to ${MAX_TICKER_LINES} texts`);
+  if (!Array.isArray(ticker) || ticker.length < range.ticker_lines_min || ticker.length > range.ticker_lines_max) {
+    throw new Error(`the reply's ticker_lines must hold ${range.ticker_lines_min} to ${range.ticker_lines_max} texts`);
   }
   const stories = parsed.stories;
   if (!Array.isArray(stories) || stories.length === 0) throw new Error("the reply's stories must hold at least one story");
@@ -83,9 +86,10 @@ export function visibleWords(reply: DraftReply): number {
   return wordCount([...reply.ticker_lines, ...reply.stories.flatMap((story) => [story.title, story.what_happened])].join(' '));
 }
 
-// The reading minutes of a story: the words of its title and what_happened over 200, rounded up, at least 1.
-export function readingMinutes(value: string): number {
-  return Math.max(1, Math.ceil(wordCount(value) / 200));
+// The reading minutes of a story: the words of its title and what_happened over reading_words_per_minute of the
+// settings row, rounded up, at least 1.
+export function readingMinutes(value: string, wordsPerMinute: number): number {
+  return Math.max(1, Math.ceil(wordCount(value) / wordsPerMinute));
 }
 
 // The next date of a run date (YYYY-MM-DD), over month and year ends.
