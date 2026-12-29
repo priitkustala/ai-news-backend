@@ -2,30 +2,21 @@
 // step 3: an approved edition is read only).
 // The approved settlement 261 of 2026-12-21: the owner writes the stories and the ticker lines of a draft
 // only; while an edition is approved every write of the owner to it is refused and nothing changes.
-// Given the seed radarnik-edition and a complete draft the job role adds for ten days ahead (the Tallinn
-// date), which the owner approves, when the owner inserts, updates and deletes a story and updates
-// ticker_lines through the REST interface, then each write is refused and the owner reads the edition and
-// its stories unchanged after each.
+// Changed by priitkustala/ai-news#304 added scope, Decisions row 2125, point 3: the owner changes the
+// debrief of any date, an approved edition included, so each write of the owner to an approved edition
+// now succeeds and the edition stays approved.
+// Given the seed radarnik-edition and a complete draft the job role adds for ten days ahead (the date in
+// the settings zone), which the owner approves, when the owner updates a story, inserts a story, deletes that story and
+// updates ticker_lines through the REST interface, then each write changes one row, the owner reads the
+// change back after each, and the edition stays approved.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): every date, hour, zone and limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { editionSettings, zoneDay } from '../../support/edition-settings';
 import { jobSql } from '../../support/job-sql';
-import {
-  affectedNoRow,
-  expectRows,
-  isAuthorizationRefusal,
-  readRelation,
-  signIn,
-  writeRelation,
-  type Row,
-  type WriteResult,
-} from '../../support/data';
-
-// The Tallinn date offset by whole days from today's, computed as the seed computes it.
-function tallinnDay(offset: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date());
-  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
-}
+import { expectRows, readRelation, signIn, titleOf, writeRelation, type Row, type WriteResult } from '../../support/data';
 
 // A complete draft added as the job role: one ticker line and stories at positions 1 and 2.
 async function jobDraft(run: string, date: string): Promise<string> {
@@ -49,8 +40,13 @@ async function jobDraft(run: string, date: string): Promise<string> {
   return id;
 }
 
+// A write that changed exactly one row: 200, or 201 for an insert, with that row in the answer.
+function changedOneRow(result: WriteResult): boolean {
+  return (result.status === 200 || result.status === 201) && result.rows?.length === 1;
+}
+
 test(
-  '301-AC-8a: while an edition is approved, every write of the owner to its stories or ticker lines is refused',
+  '301-AC-8a: the owner writes the stories and ticker lines of an approved edition, and it stays approved (#304)',
   { tag: ['@journey-edition', '@surface-api', '@story-301'] },
   async ({ request }) => {
     // The seed and the sign-in run as commands and take tens of seconds on the local stack
@@ -58,8 +54,9 @@ test(
     // Given: the seed radarnik-edition, marked with this run, and a draft the job role adds, approved by the owner
     const run = runMarker();
     seed('radarnik-edition', run);
+    const settings = editionSettings();
     const owner = signIn('owner');
-    const date = tallinnDay(10);
+    const date = zoneDay(settings, 10);
     const id = await jobDraft(run, date);
     const approve = await writeRelation(request, 'rpc/approve_edition', 'POST', { edition_id: id }, owner);
     expect([200, 204], `the owner approves the draft (got ${approve.status}: ${approve.body.slice(0, 200)})`).toContain(approve.status);
@@ -68,26 +65,32 @@ test(
       stories: expectRows(await readRelation(request, 'edition_stories', owner, `edition_id=eq.${id}&order=position`), 'the owner reads the edition\'s stories'),
     });
     const before = await ownerRead();
-    // Given: the owner reads the approved edition and its two stories, so an unchanged read after is evidence
+    // Given: the owner reads the approved edition and its two stories
     expect(before.editions.map((row) => row.status), 'the owner reads the edition as approved').toEqual(['approved']);
     expect(before.stories.length, 'the owner reads the two stories of the edition').toBe(2);
     const storyFilter = `id=eq.${String(before.stories[0].id)}`;
+    const insertedFilter = `edition_id=eq.${id}&position=eq.9`;
 
-    // When: the owner sends each write; Then: each is refused and the owner reads the rows unchanged
-    const attempts: [string, () => Promise<WriteResult>, (result: WriteResult) => boolean][] = [
+    // When: the owner sends each write; Then: each changes one row and the owner reads the change back
+    const attempts: [string, () => Promise<WriteResult>, (after: { editions: Row[]; stories: Row[] }) => boolean][] = [
+      ['update a story', () => writeRelation(request, 'edition_stories', 'PATCH', { title: `${run} owner change` }, owner, storyFilter),
+        (after) => titleOf(after.stories[0]) === `${run} owner change`],
       ['insert a story', () => writeRelation(request, 'edition_stories', 'POST', {
         edition_id: id, position: 9, title: `${run} owner write`, category: 'other', what_happened: 'Synthetic write.',
         why_it_matters: 'Synthetic write.', your_move: 'Synthetic write.', source_name: 'Fixture Edition Source',
         original_url: `https://edition.example.test/${run}/owner`, published_on: date, reading_minutes: 1,
-      }, owner), isAuthorizationRefusal],
-      ['update a story', () => writeRelation(request, 'edition_stories', 'PATCH', { title: `${run} owner change` }, owner, storyFilter), affectedNoRow],
-      ['delete a story', () => writeRelation(request, 'edition_stories', 'DELETE', {}, owner, storyFilter), affectedNoRow],
-      ['update ticker_lines', () => writeRelation(request, 'editions', 'PATCH', { ticker_lines: [`${run} owner change`] }, owner, `id=eq.${id}`), affectedNoRow],
+      }, owner), (after) => after.stories.length === 3 && titleOf(after.stories[2]) === `${run} owner write`],
+      ['delete a story', () => writeRelation(request, 'edition_stories', 'DELETE', {}, owner, insertedFilter),
+        (after) => after.stories.length === 2 && after.stories.every((row) => row.position !== 9)],
+      ['update ticker_lines', () => writeRelation(request, 'editions', 'PATCH', { ticker_lines: [`${run} owner change`] }, owner, `id=eq.${id}`),
+        (after) => JSON.stringify(after.editions[0]?.ticker_lines) === JSON.stringify([`${run} owner change`])],
     ];
-    for (const [name, attempt, refused] of attempts) {
+    for (const [name, attempt, changed] of attempts) {
       const result = await attempt();
-      expect(refused(result), `the owner's ${name} on the approved edition is refused (got ${result.status}: ${result.body.slice(0, 200)})`).toBe(true);
-      expect(await ownerRead(), `the owner reads the edition and its stories unchanged after the ${name}`).toEqual(before);
+      expect(changedOneRow(result), `the owner's ${name} on the approved edition changes one row (got ${result.status}: ${result.body.slice(0, 200)})`).toBe(true);
+      const after = await ownerRead();
+      expect(changed(after), `the owner reads the change back after the ${name}`).toBe(true);
+      expect(after.editions.map((row) => row.status), `the edition stays approved after the ${name}`).toEqual(['approved']);
     }
   },
 );

@@ -1,14 +1,18 @@
 // 302-DD-04b (@surface-job, project api): priitkustala/ai-news#302 (DDB-2), the failure behaviour of no feed story.
-// The approved settlement 267 of 2026-12-21: with no feed story in the 24 hours before now the job sends no model
-// request, stores nothing and exits 0 with the line draft: <next date>: no feed story.
-// Given the seed radarnik-edition, every item published in the last day moved by the job role three days back
+// The approved settlement 267 of 2026-12-21: with no feed story in the feed lookback before now (feed_lookback_hours
+// of the settings row) the job sends no model request, stores nothing and exits 0 with the line draft: <next date>:
+// no feed story.
+// Given the seed radarnik-edition, every item published in the feed lookback moved by the job role three days back
 // (moved forward again after the scenario), a run date ten days ahead whose cloud run the job role records as
 // completed just now, and the stand-in model in mode draftfit, when the job runs draft for that run date, then it
 // exits 0 with the no feed story line, the stand-in model has no call and the owner reads no edition of the next date.
+// Changed by priitkustala/ai-news#304, cfg round 2 (finding F-304-CFG-1, Decisions row 2321): the lookback is read
+// from the settings row (e2e/support/edition-settings.ts, draftSettings).
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { requireEnv, runMarker } from '../../support/env';
 import { draft, seed } from '../../support/job';
 import { jobSql } from '../../support/job-sql';
+import { draftSettings } from '../../support/edition-settings';
 import { expectRows, readRelation, signIn } from '../../support/data';
 
 // The UTC date offset by whole days from today's: the run date the workflow gives (date -u +%F).
@@ -54,7 +58,7 @@ async function modelCalls(request: APIRequestContext, fixtures: string, key: str
 }
 
 test(
-  '302-DD-04b: with no feed story in the last day the job sends no request and stores nothing',
+  '302-DD-04b: with no feed story in the feed lookback the job sends no request and stores nothing',
   { tag: ['@journey-edition', '@surface-job', '@story-302'] },
   async ({ request }) => {
     // The seed, the sign-in and the draft run as commands and take tens of seconds on the local stack
@@ -69,15 +73,17 @@ test(
     await completedRun(runDate);
     const before = expectRows(await readRelation(request, 'editions', owner), 'the owner reads the editions');
     expect(before.length, 'prerequisite: the owner reads the seeded editions').toBeGreaterThan(0);
-    // Given: every item published in the last day (a margin of one hour) moved three days back
+    // Given: every item published in the feed lookback (a margin of one hour) moved three days back
+    const lookback = (await draftSettings()).feed_lookback_hours;
     const moved = await jobSql(
-      "update public.items set published_at = published_at - interval '3 days' where published_at > now() - interval '25 hours' returning id",
+      "update public.items set published_at = published_at - interval '3 days' where published_at > now() - make_interval(hours => $1::int + 1) returning id",
+      [lookback],
     );
-    expect(moved.error, 'the job role moves the items of the last day back').toBeUndefined();
+    expect(moved.error, `the job role moves the items of the feed lookback, ${lookback} hours, back`).toBeUndefined();
     movedItems.push(...moved.rows.map((row) => String(row.id)));
-    const recent = await jobSql("select count(*)::int as n from public.items where published_at > now() - interval '24 hours'");
-    expect(recent.error, 'the job role counts the items of the last day').toBeUndefined();
-    expect(recent.rows, 'no item was published in the last day').toEqual([{ n: 0 }]);
+    const recent = await jobSql('select count(*)::int as n from public.items where published_at > now() - make_interval(hours => $1::int)', [lookback]);
+    expect(recent.error, 'the job role counts the items of the feed lookback').toBeUndefined();
+    expect(recent.rows, `no item was published in the feed lookback, ${lookback} hours`).toEqual([{ n: 0 }]);
     const feed = expectRows(await readRelation(request, 'feed'), 'the guest reads the feed');
     expect(feed.length, 'prerequisite: the feed still holds older stories').toBeGreaterThan(0);
 

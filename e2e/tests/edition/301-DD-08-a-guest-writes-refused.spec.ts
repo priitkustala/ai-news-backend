@@ -1,14 +1,17 @@
 // 301-DD-08a (@surface-api, project api): priitkustala/ai-news#301 (DDB-1), criterion DD-08 (data side).
 // The approved settlement 261 of 2026-12-21: only the signed-in owner reads drafts and writes an edition,
 // its stories and its ticker lines, and only the owner may approve or take back; nothing new for the guest.
-// Given the seed radarnik-edition and a complete draft the job role adds for ten days ahead (the Tallinn
-// date), which the owner reads with its stories, when the guest (no sign-in) reads the draft and sends an
+// Given the seed radarnik-edition and a complete draft the job role adds for ten days ahead (the date in
+// the settings zone), which the owner reads with its stories, when the guest (no sign-in) reads the draft and sends an
 // insert, an update and a delete of a story, an update of ticker_lines, an approval and a take-back, then
 // no draft row is returned, each change is refused, and the owner reads the edition and its stories
 // unchanged after each.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): every date, hour, zone and limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { editionSettings, zoneDay } from '../../support/edition-settings';
 import { jobSql } from '../../support/job-sql';
 import {
   affectedNoRow,
@@ -21,12 +24,6 @@ import {
   type Row,
   type WriteResult,
 } from '../../support/data';
-
-// The Tallinn date offset by whole days from today's, computed as the seed computes it.
-function tallinnDay(offset: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date());
-  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
-}
 
 // A complete draft added as the job role: one ticker line and stories at positions 1 and 2.
 async function jobDraft(run: string, date: string): Promise<string> {
@@ -59,8 +56,9 @@ test(
     // Given: the seed radarnik-edition, marked with this run, and a draft the job role adds
     const run = runMarker();
     seed('radarnik-edition', run);
+    const settings = editionSettings();
     const owner = signIn('owner');
-    const date = tallinnDay(10);
+    const date = zoneDay(settings, 10);
     const id = await jobDraft(run, date);
     const ownerRead = async (): Promise<{ editions: Row[]; stories: Row[] }> => ({
       editions: expectRows(await readRelation(request, 'editions', owner, `id=eq.${id}`), 'the owner reads the draft'),

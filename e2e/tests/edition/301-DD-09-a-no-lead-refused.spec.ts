@@ -1,21 +1,18 @@
 // 301-DD-09a (@surface-api, project api): priitkustala/ai-news#301 (DDB-1), criterion DD-09.
 // The approved settlement 261 of 2026-12-21: the approval is checked in the database; an edition without a
 // story at position 1 (the lead) is refused with its reason and nothing changes.
-// Given the seed radarnik-edition and a draft the job role adds for ten days ahead (the Tallinn date) with
+// Given the seed radarnik-edition and a draft the job role adds for ten days ahead (the date in the settings zone) with
 // stories at positions 2 and 3 and none at 1, when the owner approves it through the REST interface, then
 // the approval is refused with the message A lead story is missing. Make one story the lead before
 // approving. and the owner reads the edition with status draft.
+// Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
+// 2321): every date, hour, zone and limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
 import { runMarker } from '../../support/env';
 import { seed } from '../../support/job';
+import { editionSettings, zoneDay } from '../../support/edition-settings';
 import { jobSql } from '../../support/job-sql';
 import { expectRows, readRelation, signIn, writeRelation } from '../../support/data';
-
-// The Tallinn date offset by whole days from today's, computed as the seed computes it.
-function tallinnDay(offset: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date());
-  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
-}
 
 // A draft added as the job role with one ticker line and complete stories at the given positions.
 async function jobDraft(run: string, date: string, positions: number[]): Promise<string> {
@@ -61,8 +58,9 @@ test(
     // Given: the seed radarnik-edition, marked with this run, and a draft without a lead story
     const run = runMarker();
     seed('radarnik-edition', run);
+    const settings = editionSettings();
     const owner = signIn('owner');
-    const id = await jobDraft(run, tallinnDay(10), [2, 3]);
+    const id = await jobDraft(run, zoneDay(settings, 10), [2, 3]);
     const stories = expectRows(await readRelation(request, 'edition_stories', owner, `edition_id=eq.${id}&order=position`), 'the owner reads the draft\'s stories');
     expect(stories.map((row) => row.position), 'the owner reads the stories at positions 2 and 3, none at 1').toEqual([2, 3]);
 

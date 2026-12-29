@@ -1,16 +1,21 @@
 // 302-DD-01a (@surface-job, project api): priitkustala/ai-news#302 (DDB-2), criterion 1.
 // The approved settlement 267 of 2026-12-21: on the first start of the day the job drafts the edition of the
-// next date from the feed stories of the last 24 hours, with one model request, stored as a draft by the job role.
+// next date from the feed stories of the feed lookback (feed_lookback_hours of the settings row), with one model
+// request, stored as a draft by the job role.
 // Given the seed radarnik-edition, the base feed stories moved by the job role to 3 to 8 hours ago, a run date
 // ten days ahead (UTC) whose cloud run the job role records as completed just now, and the stand-in model in
 // mode draftfit, when the job runs draft for that run date, then it exits 0 after one model call, and the owner
-// reads an edition of the next date with status draft, 1 to 3 ticker lines and at least one story; every story
+// reads an edition of the next date with status draft, ticker_lines_min to ticker_lines_max ticker lines (of the
+// settings row) and at least one story; every story
 // field is filled, each source name is one of the feed's, and position 1 is the story first in feed order among
 // those kept.
+// Changed by priitkustala/ai-news#304, cfg round 2 (finding F-304-CFG-1, Decisions row 2321): the range of ticker
+// lines is read from the settings row (e2e/support/edition-settings.ts, draftSettings).
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { requireEnv, runMarker } from '../../support/env';
 import { draft, seed } from '../../support/job';
 import { jobSql } from '../../support/job-sql';
+import { draftSettings } from '../../support/edition-settings';
 import { expectRows, readRelation, signIn } from '../../support/data';
 
 // The UTC date offset by whole days from today's: the run date the workflow gives (date -u +%F).
@@ -40,7 +45,7 @@ async function completedRun(runDate: string, endedHoursAgo: number): Promise<voi
 }
 
 // The base seed items moved as the job role so that the newest is 3 hours old, their gaps kept: the feed
-// stories of the last 24 hours, however long ago the base seed ran.
+// stories of the feed lookback, however long ago the base seed ran.
 async function freshFeed(): Promise<void> {
   const result = await jobSql(
     `update public.items i set published_at = i.published_at + s.shift
@@ -48,7 +53,7 @@ async function freshFeed(): Promise<void> {
            where canonical_url like '%/ai-news-fixture/base-%') s
      where i.canonical_url like '%/ai-news-fixture/base-%' returning i.id`,
   );
-  expect(result.error, 'the job role moves the base seed items into the last 24 hours').toBeUndefined();
+  expect(result.error, 'the job role moves the base seed items into the feed lookback').toBeUndefined();
   expect(result.rows.length, 'prerequisite: the base seed items exist').toBeGreaterThan(0);
 }
 
@@ -72,6 +77,7 @@ test(
     seed('radarnik-edition', run);
     const owner = signIn('owner');
     const fixtures = new URL(requireEnv('E2E_FIXTURE_FEED_URL', 'a canned feed on the fixture feed server')).origin;
+    const { ticker_lines_min: tickerMin, ticker_lines_max: tickerMax } = await draftSettings();
     const runDate = utcDay(10);
     const next = utcDay(11);
     await freshFeed();
@@ -92,7 +98,7 @@ test(
     const editions = expectRows(await readRelation(request, 'editions', owner, `edition_date=eq.${next}`), 'the owner reads the next date');
     expect(editions.map((row) => row.status), 'one edition of the next date, a draft').toEqual(['draft']);
     const ticker = editions[0].ticker_lines as unknown[];
-    expect(ticker.length >= 1 && ticker.length <= 3, `1 to 3 ticker lines (got ${ticker.length})`).toBe(true);
+    expect(ticker.length >= tickerMin && ticker.length <= tickerMax, `${tickerMin} to ${tickerMax} ticker lines, the range of the settings (got ${ticker.length})`).toBe(true);
     const stories = expectRows(
       await readRelation(request, 'edition_stories', owner, `edition_id=eq.${String(editions[0].id)}&order=position`),
       'the owner reads the stories of the draft',
