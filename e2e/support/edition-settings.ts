@@ -5,6 +5,7 @@
 // the backend command edition-settings, the way the seed helper calls seed. Every seed sets the run clock (the
 // zone of the row), so a scenario reads the row after its seed.
 import { lastJsonObject, runBackend, type CommandResult } from './backend';
+import { jobSql } from './job-sql';
 
 export type EditionSettings = { publish_time: string; draft_time: string; time_zone: string; word_limit: number };
 
@@ -88,4 +89,43 @@ export function instantOf(settings: EditionSettings, date: string, time: string)
   if (Number.isNaN(wall)) throw new Error(`instantOf: ${date} ${time} is not a date and a time.`);
   const first = wall - (wallTime(settings.time_zone, wall) - wall);
   return new Date(wall - (wallTime(settings.time_zone, first) - first));
+}
+
+// The parameters of the job's draft in the settings row (priitkustala/ai-news#304, cfg round 2, finding F-304-CFG-1;
+// db/migrations/0028_draft_settings.sql), read as the job role the way the job reads them (the row is not printed by
+// edition-settings, whose four keys are the frontend's contract).
+export type DraftSettings = {
+  first_start_minutes: number;
+  draft_max_stories: number;
+  completion_token_limit: number;
+  ticker_lines_min: number;
+  ticker_lines_max: number;
+  feed_lookback_hours: number;
+  reading_words_per_minute: number;
+};
+const DRAFT_FIELDS: (keyof DraftSettings)[] = [
+  'first_start_minutes', 'draft_max_stories', 'completion_token_limit', 'ticker_lines_min', 'ticker_lines_max',
+  'feed_lookback_hours', 'reading_words_per_minute',
+];
+
+// The one schema of the draft parameters: each a positive whole number, a missing or malformed one refused by name.
+export function parseDraftSettings(row: Record<string, unknown> | undefined): DraftSettings {
+  if (row === undefined) throw new Error('app_private.debrief_settings() gave no row of the draft parameters.');
+  const settings = {} as DraftSettings;
+  for (const name of DRAFT_FIELDS) {
+    const value = row[name];
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+      throw new Error(`draft settings: ${name} is missing or not a positive whole number (got ${JSON.stringify(value)}).`);
+    }
+    settings[name] = value;
+  }
+  return settings;
+}
+
+// The draft parameters as the job role reads them; a failed read fails the scenario in set-up.
+export async function draftSettings(): Promise<DraftSettings> {
+  const result = await jobSql(`select ${DRAFT_FIELDS.join(', ')} from app_private.debrief_settings()`);
+  if (result.error !== undefined) throw new Error(`The job role could not read the draft settings: ${result.error}`);
+  if (result.rows.length !== 1) throw new Error(`app_private.debrief_settings() gave ${result.rows.length} rows, not one.`);
+  return parseDraftSettings(result.rows[0]);
 }

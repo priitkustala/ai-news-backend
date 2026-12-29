@@ -1,7 +1,7 @@
 // 302-AC-2a (@surface-job, project api): priitkustala/ai-news#302 (DDB-2), criterion 2.
 // The approved settlement 267 of 2026-12-21: the draft asks the model for all of it within the word limit of the
 // settings (word_limit) a reader sees (the ticker lines plus each title and what_happened; a word is a run of characters between white space).
-// Given the seed radarnik-edition, the base feed stories moved by the job role into the last 24 hours, a run date
+// Given the seed radarnik-edition, the base feed stories moved by the job role into the feed lookback (feed_lookback_hours of the settings row), a run date
 // ten days ahead whose cloud run the job role records as completed just now, and the stand-in model in mode
 // draftfit, when the job runs draft for that run date, then the owner reads the draft of the next date and its
 // ticker lines, titles and what_happened count the word limit or fewer.
@@ -48,7 +48,7 @@ async function freshFeed(): Promise<void> {
            where canonical_url like '%/ai-news-fixture/base-%') s
      where i.canonical_url like '%/ai-news-fixture/base-%' returning i.id`,
   );
-  expect(result.error, 'the job role moves the base seed items into the last 24 hours').toBeUndefined();
+  expect(result.error, 'the job role moves the base seed items into the feed lookback').toBeUndefined();
   expect(result.rows.length, 'prerequisite: the base seed items exist').toBeGreaterThan(0);
 }
 

@@ -10,7 +10,8 @@
 // edition_published, editions and edition_stories, then yesterday's edition and the draft of the day
 // before yesterday (its one row in editions, its two stories) are there for each; no row of the draft of
 // ten days ahead is in edition_published for either or in editions for the guest; the owner reads its one
-// row in editions.
+// row in editions; no story of the draft of ten days ahead is in edition_stories for the guest, while the owner
+// reads as many as the job role wrote (the owner's count is the prerequisite of the guest's absence).
 // Changed by priitkustala/ai-news#304, the added scope of 2026-12-25 on no hardcoded values (Decisions row
 // 2321): every date, hour, zone and limit is read from the settings row (e2e/support/edition-settings.ts).
 import { test, expect } from '@playwright/test';
@@ -20,7 +21,10 @@ import { editionSettings, hourOf, zoneDay } from '../../support/edition-settings
 import { jobSql } from '../../support/job-sql';
 import { expectRows, readRelation, signIn, titleOf } from '../../support/data';
 
-// A complete draft added as the job role: one ticker line and stories at positions 1 and 2.
+// The positions of the stories of the draft ahead (synthetic fixture data).
+const AHEAD_POSITIONS = [1, 2];
+
+// A complete draft added as the job role: one ticker line and stories at AHEAD_POSITIONS.
 async function jobDraft(run: string, date: string): Promise<void> {
   const edition = await jobSql(
     'insert into public.editions (edition_date, status, ticker_lines) values ($1, $2, $3) returning id',
@@ -29,7 +33,7 @@ async function jobDraft(run: string, date: string): Promise<void> {
   expect(edition.error, 'the job role adds a draft edition').toBeUndefined();
   expect(edition.rows.length, 'the job role reads back the id of its draft').toBe(1);
   const id = String(edition.rows[0].id);
-  for (const position of [1, 2]) {
+  for (const position of AHEAD_POSITIONS) {
     const story = await jobSql(
       'insert into public.edition_stories (edition_id, position, title, category, what_happened, why_it_matters, your_move, ' +
         'source_name, original_url, published_on, reading_minutes) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)',
@@ -58,7 +62,9 @@ test(
     await jobDraft(run, ahead);
     const owner = signIn('owner');
 
-    for (const [who, token] of [['the guest', undefined], ['the owner', owner]] as const) {
+    // The owner reads first: the owner's count of the stories ahead is the prerequisite of the guest's absence (rule 4)
+    let ownerAhead: number | undefined;
+    for (const [who, token] of [['the owner', owner], ['the guest', undefined]] as const) {
       // When: the persona reads edition_published
       const published = expectRows(await readRelation(request, 'edition_published', token), `${who} reads edition_published`);
       // Then: yesterday's edition and the draft past its draft hour are present; no row of the draft ahead (#304)
@@ -82,6 +88,15 @@ test(
       // Then: yesterday's stories and the two of the draft past its draft hour are present (#304)
       expect(stories.filter((row) => titleOf(row).startsWith(`${run} yesterday `)).length, `${who}: yesterday's stories are in edition_stories`).toBe(6);
       expect(stories.filter((row) => titleOf(row).startsWith(`${run} draft `)).length, `${who}: the two stories of the draft past its draft hour ${draftHour} in edition_stories`).toBe(2);
+      // Then: the stories of the draft ahead, as many as the job role wrote, only for the owner (F-304-CFG-6)
+      const aheadStories = stories.filter((row) => titleOf(row).startsWith(`${run} ahead story `));
+      if (token === undefined) {
+        expect(ownerAhead, 'prerequisite: the owner read every story of the draft ahead').toBe(AHEAD_POSITIONS.length);
+        expect(aheadStories.map(titleOf), `${who}: no story of the draft before its draft hour ${draftHour} in edition_stories`).toEqual([]);
+      } else {
+        ownerAhead = aheadStories.length;
+        expect(aheadStories.length, `${who}: the ${AHEAD_POSITIONS.length} stories of the draft before its draft hour ${draftHour} in edition_stories`).toBe(AHEAD_POSITIONS.length);
+      }
     }
   },
 );

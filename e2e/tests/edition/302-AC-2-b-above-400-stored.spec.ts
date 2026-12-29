@@ -2,7 +2,7 @@
 // The approved settlement 267 of 2026-12-21: a reply above the word limit of the settings (word_limit) a reader
 // sees is stored as it is, as a draft, with no trimming; the owner shortens it before the approval (DDB-1 refuses
 // the approval above the word limit).
-// Given the seed radarnik-edition, the base feed stories moved by the job role into the last 24 hours, a run date
+// Given the seed radarnik-edition, the base feed stories moved by the job role into the feed lookback (feed_lookback_hours of the settings row), a run date
 // ten days ahead whose cloud run the job role records as completed just now, and the stand-in model in mode
 // draftover (a reply of exactly 452 words a reader sees), when the job runs draft for that run date, then it
 // exits 0 and the owner reads the draft of the next date with its ticker lines, titles and what_happened at
@@ -50,7 +50,7 @@ async function freshFeed(): Promise<void> {
            where canonical_url like '%/ai-news-fixture/base-%') s
      where i.canonical_url like '%/ai-news-fixture/base-%' returning i.id`,
   );
-  expect(result.error, 'the job role moves the base seed items into the last 24 hours').toBeUndefined();
+  expect(result.error, 'the job role moves the base seed items into the feed lookback').toBeUndefined();
   expect(result.rows.length, 'prerequisite: the base seed items exist').toBeGreaterThan(0);
 }
 
